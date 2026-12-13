@@ -1,0 +1,14 @@
+{
+  "version": 57,
+  "mode": "latency_priority",
+  "weights": {
+    "energy": 0.1,
+    "latency": 0.8,
+    "balance": 0.1
+  },
+  "latency_target_ms": 200.0,
+  "slo_violation_budget_pct": 5.0,
+  "max_node_utilization": 0.8,
+  "rule_strength": "hard",
+  "rationale": "Flash sale requires low latency and no node overload."
+}

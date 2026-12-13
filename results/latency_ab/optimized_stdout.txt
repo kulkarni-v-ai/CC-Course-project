@@ -1,0 +1,45 @@
+[self-check] direct inference == model.predict on 300/300 random states
+IntentSched scheduler started: policy=ppo, state=cache, infer=direct, namespace=intentsched-demo, log=results/latency_ab/optimized.csv
+
+>>> PREFERENCE v21 (balanced) w=[0.34, 0.33, 0.33] cap=None soft
+
+[v21 balance] optimized-1000-000 -> intentsched-worker3 | awake 1/5 | decide 5.4 ms, bind 24 ms
+[v21 balance] optimized-1000-001 -> intentsched-worker3 | awake 1/5 | decide 3.6 ms, bind 17 ms
+[v21 balance] optimized-1000-002 -> intentsched-worker3 | awake 1/5 | decide 28.6 ms, bind 26 ms
+[v21 balance] optimized-1000-003 -> intentsched-worker3 | awake 1/5 | decide 4.7 ms, bind 20 ms
+[v21 balance] optimized-1000-004 -> intentsched-worker3 | awake 1/5 | decide 4.5 ms, bind 22 ms
+[v21 balance] optimized-1000-005 -> intentsched-worker3 | awake 1/5 | decide 2.8 ms, bind 18 ms
+[v21 balance] optimized-1000-006 -> intentsched-worker3 | awake 1/5 | decide 8.1 ms, bind 20 ms
+[v21 balance] optimized-1000-007 -> intentsched-worker3 | awake 1/5 | decide 107.0 ms, bind 19 ms
+[v21 balance] optimized-1000-008 -> intentsched-worker3 | awake 1/5 | decide 3.5 ms, bind 23 ms
+[v21 balance] optimized-1000-009 -> intentsched-worker3 | awake 1/5 | decide 3.7 ms, bind 21 ms
+[v21 balance] optimized-1000-010 -> intentsched-worker3 | awake 1/5 | decide 3.9 ms, bind 18 ms
+[v21 balance] optimized-1000-011 -> intentsched-worker3 | awake 1/5 | decide 51.4 ms, bind 17 ms
+[v21 balance] optimized-1000-012 -> intentsched-worker3 | awake 1/5 | decide 3.4 ms, bind 20 ms
+[v21 balance] optimized-1000-013 -> intentsched-worker3 | awake 1/5 | decide 3.2 ms, bind 16 ms
+[v21 balance] optimized-1000-014 -> intentsched-worker3 | awake 1/5 | decide 2.7 ms, bind 17 ms
+[v21 balance] optimized-1000-015 -> intentsched-worker3 | awake 1/5 | decide 6.4 ms, bind 35 ms
+[v21 balance] optimized-1000-016 -> intentsched-worker3 | awake 1/5 | decide 7.4 ms, bind 26 ms
+[v21 balance] optimized-1000-017 -> intentsched-worker3 | awake 1/5 | decide 5.2 ms, bind 18 ms
+[v21 balance] optimized-1000-018 -> intentsched-worker3 | awake 1/5 | decide 12.2 ms, bind 20 ms
+[v21 balance] optimized-1000-019 -> intentsched-worker3 | awake 1/5 | decide 4.1 ms, bind 23 ms
+[v21 balance] optimized-1000-020 -> intentsched-worker3 | awake 1/5 | decide 8.3 ms, bind 23 ms
+[v21 balance] optimized-1000-021 -> intentsched-worker4 | awake 2/5 | decide 3.3 ms, bind 20 ms
+[v21 balance] optimized-1000-022 -> intentsched-worker4 | awake 2/5 | decide 4.1 ms, bind 22 ms
+[v21 balance] optimized-1000-023 -> intentsched-worker4 | awake 2/5 | decide 3.4 ms, bind 22 ms
+[v21 balance] optimized-1000-024 -> intentsched-worker4 | awake 2/5 | decide 3.5 ms, bind 15 ms
+[v21 balance] optimized-1000-025 -> intentsched-worker4 | awake 2/5 | decide 4.1 ms, bind 20 ms
+[v21 balance] optimized-1000-026 -> intentsched-worker4 | awake 2/5 | decide 4.9 ms, bind 16 ms
+[v21 balance] optimized-1000-027 -> intentsched-worker4 | awake 2/5 | decide 3.8 ms, bind 20 ms
+[v21 balance] optimized-1000-028 -> intentsched-worker4 | awake 2/5 | decide 4.4 ms, bind 23 ms
+[v21 balance] optimized-1000-029 -> intentsched-worker4 | awake 2/5 | decide 4.7 ms, bind 19 ms
+[v21 balance] optimized-1000-030 -> intentsched-worker4 | awake 2/5 | decide 17.0 ms, bind 18 ms
+[v21 balance] optimized-1000-031 -> intentsched-worker4 | awake 2/5 | decide 3.3 ms, bind 20 ms
+[v21 balance] optimized-1000-032 -> intentsched-worker4 | awake 2/5 | decide 4.7 ms, bind 17 ms
+[v21 balance] optimized-1000-033 -> intentsched-worker4 | awake 2/5 | decide 5.5 ms, bind 20 ms
+[v21 balance] optimized-1000-034 -> intentsched-worker4 | awake 2/5 | decide 4.4 ms, bind 19 ms
+[v21 balance] optimized-1000-035 -> intentsched-worker4 | awake 2/5 | decide 3.1 ms, bind 15 ms
+[v21 balance] optimized-1000-036 -> intentsched-worker4 | awake 2/5 | decide 2.9 ms, bind 22 ms
+[v21 balance] optimized-1000-037 -> intentsched-worker4 | awake 2/5 | decide 4.2 ms, bind 27 ms
+[v21 balance] optimized-1000-038 -> intentsched-worker4 | awake 2/5 | decide 2.7 ms, bind 15 ms
+[v21 balance] optimized-1000-039 -> intentsched-worker4 | awake 2/5 | decide 18.2 ms, bind 16 ms

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.env
+.env.*
+!.env.example
+results/
+logs/
+*.log
+
+docs/reference_audit/
+*.bak
+*.bak[0-9]*
+*.bak_*

@@ -1,0 +1,44 @@
+IntentSched scheduler started: policy=ppo, state=api, infer=predict, namespace=intentsched-demo, log=results/latency_ab/legacy.csv
+
+>>> PREFERENCE v21 (balanced) w=[0.34, 0.33, 0.33] cap=None soft
+
+[v21 balance] legacy-1000-000 -> intentsched-worker3 | awake 1/5 | decide 89.2 ms, bind 24 ms
+[v21 balance] legacy-1000-001 -> intentsched-worker3 | awake 1/5 | decide 17.5 ms, bind 18 ms
+[v21 balance] legacy-1000-002 -> intentsched-worker3 | awake 1/5 | decide 82.6 ms, bind 16 ms
+[v21 balance] legacy-1000-003 -> intentsched-worker3 | awake 1/5 | decide 75.6 ms, bind 16 ms
+[v21 balance] legacy-1000-004 -> intentsched-worker3 | awake 1/5 | decide 86.2 ms, bind 19 ms
+[v21 balance] legacy-1000-005 -> intentsched-worker3 | awake 1/5 | decide 67.0 ms, bind 18 ms
+[v21 balance] legacy-1000-006 -> intentsched-worker3 | awake 1/5 | decide 75.9 ms, bind 16 ms
+[v21 balance] legacy-1000-007 -> intentsched-worker3 | awake 1/5 | decide 81.1 ms, bind 21 ms
+[v21 balance] legacy-1000-008 -> intentsched-worker3 | awake 1/5 | decide 75.8 ms, bind 16 ms
+[v21 balance] legacy-1000-009 -> intentsched-worker3 | awake 1/5 | decide 74.2 ms, bind 16 ms
+[v21 balance] legacy-1000-010 -> intentsched-worker3 | awake 1/5 | decide 78.8 ms, bind 15 ms
+[v21 balance] legacy-1000-011 -> intentsched-worker3 | awake 1/5 | decide 81.4 ms, bind 17 ms
+[v21 balance] legacy-1000-012 -> intentsched-worker3 | awake 1/5 | decide 79.7 ms, bind 15 ms
+[v21 balance] legacy-1000-013 -> intentsched-worker3 | awake 1/5 | decide 82.0 ms, bind 15 ms
+[v21 balance] legacy-1000-014 -> intentsched-worker3 | awake 1/5 | decide 71.6 ms, bind 21 ms
+[v21 balance] legacy-1000-015 -> intentsched-worker3 | awake 1/5 | decide 74.9 ms, bind 15 ms
+[v21 balance] legacy-1000-016 -> intentsched-worker3 | awake 1/5 | decide 82.4 ms, bind 14 ms
+[v21 balance] legacy-1000-017 -> intentsched-worker3 | awake 1/5 | decide 82.8 ms, bind 16 ms
+[v21 balance] legacy-1000-018 -> intentsched-worker3 | awake 1/5 | decide 75.1 ms, bind 17 ms
+[v21 balance] legacy-1000-019 -> intentsched-worker3 | awake 1/5 | decide 78.7 ms, bind 26 ms
+[v21 balance] legacy-1000-020 -> intentsched-worker3 | awake 1/5 | decide 70.8 ms, bind 17 ms
+[v21 balance] legacy-1000-021 -> intentsched-worker4 | awake 2/5 | decide 77.1 ms, bind 23 ms
+[v21 balance] legacy-1000-022 -> intentsched-worker4 | awake 2/5 | decide 72.4 ms, bind 23 ms
+[v21 balance] legacy-1000-023 -> intentsched-worker4 | awake 2/5 | decide 72.4 ms, bind 14 ms
+[v21 balance] legacy-1000-024 -> intentsched-worker4 | awake 2/5 | decide 83.4 ms, bind 14 ms
+[v21 balance] legacy-1000-025 -> intentsched-worker4 | awake 2/5 | decide 83.5 ms, bind 20 ms
+[v21 balance] legacy-1000-026 -> intentsched-worker4 | awake 2/5 | decide 74.0 ms, bind 21 ms
+[v21 balance] legacy-1000-027 -> intentsched-worker4 | awake 2/5 | decide 21.3 ms, bind 25 ms
+[v21 balance] legacy-1000-028 -> intentsched-worker4 | awake 2/5 | decide 71.4 ms, bind 17 ms
+[v21 balance] legacy-1000-029 -> intentsched-worker4 | awake 2/5 | decide 84.5 ms, bind 15 ms
+[v21 balance] legacy-1000-030 -> intentsched-worker4 | awake 2/5 | decide 83.3 ms, bind 28 ms
+[v21 balance] legacy-1000-031 -> intentsched-worker4 | awake 2/5 | decide 68.2 ms, bind 15 ms
+[v21 balance] legacy-1000-032 -> intentsched-worker4 | awake 2/5 | decide 76.0 ms, bind 21 ms
+[v21 balance] legacy-1000-033 -> intentsched-worker4 | awake 2/5 | decide 73.3 ms, bind 17 ms
+[v21 balance] legacy-1000-034 -> intentsched-worker4 | awake 2/5 | decide 82.9 ms, bind 15 ms
+[v21 balance] legacy-1000-035 -> intentsched-worker4 | awake 2/5 | decide 77.4 ms, bind 14 ms
+[v21 balance] legacy-1000-036 -> intentsched-worker4 | awake 2/5 | decide 81.0 ms, bind 25 ms
+[v21 balance] legacy-1000-037 -> intentsched-worker4 | awake 2/5 | decide 191.4 ms, bind 24 ms
+[v21 balance] legacy-1000-038 -> intentsched-worker4 | awake 2/5 | decide 23.0 ms, bind 16 ms
+[v21 balance] legacy-1000-039 -> intentsched-worker4 | awake 2/5 | decide 78.6 ms, bind 13 ms

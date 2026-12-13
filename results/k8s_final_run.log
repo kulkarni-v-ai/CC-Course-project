@@ -1,0 +1,117 @@
+nohup: ignoring input
+== ppo_energy | seed 1001 | 17:44:00
+   RESULT: ACCEPTED v28
+   placed 120/120
+== ppo_latency | seed 1001 | 17:48:56
+   RESULT: ACCEPTED v29
+   placed 120/120
+== bestfit_cap | seed 1001 | 17:53:05
+   RESULT: ACCEPTED v30
+   placed 120/120
+== bestfit | seed 1001 | 17:55:57
+   RESULT: ACCEPTED v31
+   placed 120/120
+== least_loaded | seed 1001 | 17:58:52
+   RESULT: ACCEPTED v32
+   placed 120/120
+== ppo_v22_energy | seed 1001 | 18:01:45
+   RESULT: ACCEPTED v33
+   placed 120/120
+== ppo_energy | seed 1002 | 18:05:56
+   RESULT: ACCEPTED v34
+   placed 120/120
+== ppo_latency | seed 1002 | 18:10:07
+   RESULT: ACCEPTED v35
+   placed 120/120
+== bestfit_cap | seed 1002 | 18:14:19
+   RESULT: ACCEPTED v36
+   placed 120/120
+== bestfit | seed 1002 | 18:17:13
+   RESULT: ACCEPTED v37
+   placed 120/120
+== least_loaded | seed 1002 | 18:20:05
+   RESULT: ACCEPTED v38
+   placed 120/120
+== ppo_v22_energy | seed 1002 | 18:22:57
+   RESULT: ACCEPTED v39
+   placed 120/120
+== ppo_energy | seed 1003 | 18:27:06
+   RESULT: ACCEPTED v40
+   placed 120/120
+== ppo_latency | seed 1003 | 18:31:15
+   RESULT: ACCEPTED v41
+   placed 120/120
+== bestfit_cap | seed 1003 | 18:35:30
+   RESULT: ACCEPTED v42
+   placed 120/120
+== bestfit | seed 1003 | 18:38:25
+   RESULT: ACCEPTED v43
+   placed 120/120
+== least_loaded | seed 1003 | 18:41:18
+   RESULT: ACCEPTED v44
+   placed 120/120
+== ppo_v22_energy | seed 1003 | 18:44:11
+   RESULT: ACCEPTED v45
+   placed 120/120
+== ppo_energy | seed 1004 | 18:48:22
+   RESULT: ACCEPTED v46
+   placed 120/120
+== ppo_latency | seed 1004 | 18:52:30
+   RESULT: ACCEPTED v47
+   placed 120/120
+== bestfit_cap | seed 1004 | 18:56:41
+   RESULT: ACCEPTED v48
+   placed 120/120
+== bestfit | seed 1004 | 18:59:35
+   RESULT: ACCEPTED v49
+   placed 120/120
+== least_loaded | seed 1004 | 19:02:28
+   RESULT: ACCEPTED v50
+   placed 120/120
+== ppo_v22_energy | seed 1004 | 19:05:20
+   RESULT: ACCEPTED v51
+   placed 120/120
+Total time: 85 min
+
+FINAL KIND BENCHMARK (mean ± std over seeds; * = modelled proxy)
+Config            n           Pods          Awake         Power*         Lat x*         >4x %*         Dec ms         p95 ms        Bind ms          Relax         Pend s
+ppo_energy        5      120±0         2.61±0.19     2.143±0.137     2.24±0.11       0.0±0.0        7.7±2.1       15.4±7.8       23.6±1.5        0.0±0.0        0.6±0.0  
+ppo_latency       5      120±0         3.20±0.14     2.505±0.098     1.78±0.05       0.0±0.0        7.4±2.0       15.1±8.4       23.4±1.4        0.0±0.0        0.5±0.0  
+bestfit_cap       5      120±0         2.51±0.09     2.086±0.066     2.76±0.05       0.0±0.0        6.3±2.3       13.6±9.2       23.3±0.9        0.0±0.0        0.5±0.1  
+bestfit           5      120±0         1.98±0.18     1.761±0.132    10.18±0.39      65.5±2.8        6.6±2.6       16.6±14.6      23.4±0.8        0.0±0.0        0.5±0.0  
+least_loaded      5      120±0         4.92±0.00     3.558±0.020     1.50±0.03       0.0±0.0        6.5±2.4       13.1±7.5       24.1±1.2        0.0±0.0        0.5±0.0  
+ppo_v22_energy    5      120±0         2.45±0.32     2.046±0.214     5.76±1.33      36.5±9.1        7.6±2.4       17.4±12.8      23.1±0.6        0.0±0.0        0.6±0.0  
+
+PAIRED COMPARISONS (diff = A - B; k/n = seeds with diff < 0)
+
+ppo_energy vs ppo_latency  (n=5)
+  power   diff=  -0.363  lower in 5/5 seeds  paired-t p=0.0009
+  lat     diff=  +0.452  lower in 0/5 seeds  paired-t p=0.0010
+  over4   diff=  +0.000  lower in 0/5 seeds  paired-t p=n/a
+  awake   diff=  -0.592  lower in 5/5 seeds  paired-t p=0.0010
+
+ppo_energy vs bestfit_cap  (n=5)
+  power   diff=  +0.056  lower in 2/5 seeds  paired-t p=0.2722
+  lat     diff=  -0.525  lower in 5/5 seeds  paired-t p=0.0005
+  over4   diff=  +0.000  lower in 0/5 seeds  paired-t p=n/a
+  awake   diff=  +0.093  lower in 0/5 seeds  paired-t p=0.2681
+
+ppo_energy vs least_loaded  (n=5)
+  power   diff=  -1.416  lower in 5/5 seeds  paired-t p=0.0000
+  lat     diff=  +0.734  lower in 0/5 seeds  paired-t p=0.0003
+  over4   diff=  +0.000  lower in 0/5 seeds  paired-t p=n/a
+  awake   diff=  -2.310  lower in 5/5 seeds  paired-t p=0.0000
+
+ppo_energy vs ppo_v22_energy  (n=5)
+  power   diff=  +0.097  lower in 2/5 seeds  paired-t p=0.1563
+  lat     diff=  -3.525  lower in 5/5 seeds  paired-t p=0.0062
+  over4   diff= -36.500  lower in 5/5 seeds  paired-t p=0.0013
+  awake   diff=  +0.158  lower in 2/5 seeds  paired-t p=0.1569
+
+ppo_latency vs least_loaded  (n=5)
+  power   diff=  -1.053  lower in 5/5 seeds  paired-t p=0.0000
+  lat     diff=  +0.282  lower in 0/5 seeds  paired-t p=0.0003
+  over4   diff=  +0.000  lower in 0/5 seeds  paired-t p=n/a
+  awake   diff=  -1.718  lower in 5/5 seeds  paired-t p=0.0000
+
+Saved results/k8s_final/summary.csv and results/k8s_final/k8s_final.png

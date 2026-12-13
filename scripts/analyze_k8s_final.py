@@ -16,8 +16,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.stats import ttest_rel  # noqa: E402
 
-D = "results/k8s_final"
-ORDER = ["ppo_energy", "ppo_latency", "bestfit_cap", "bestfit",
+D = os.environ.get("K8S_DIR", "results/k8s_final")
+ORDER = ["scorer_energy", "scorer_latency", "ppo_energy", "ppo_latency", "bestfit_cap", "bestfit",
          "least_loaded", "ppo_v22_energy"]
 
 
@@ -56,7 +56,11 @@ for c in cfgs:
         line += f"{v.mean():>9.{d}f}±{v.std():<5.{d}f}"
     print(line)
 
-PAIRS = [("ppo_energy", "ppo_latency"), ("ppo_energy", "bestfit_cap"),
+PAIRS = [("scorer_energy", "scorer_latency"),
+         ("scorer_energy", "bestfit_cap"),
+         ("scorer_energy", "least_loaded"),
+         ("scorer_latency", "least_loaded"),
+         ("ppo_energy", "ppo_latency"), ("ppo_energy", "bestfit_cap"),
          ("ppo_energy", "least_loaded"), ("ppo_energy", "ppo_v22_energy"),
          ("ppo_latency", "least_loaded")]
 print("\nPAIRED COMPARISONS (diff = A - B; k/n = seeds with diff < 0)")

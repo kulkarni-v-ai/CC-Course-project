@@ -34,6 +34,7 @@ from kubernetes.client.rest import ApiException
 
 SCHEDULER_NAME = "intentsched"
 NUM_MODEL_NODES = 5
+LIMIT = {"n": NUM_MODEL_NODES}   # raised for the size-independent scorer
 VIRTUAL_CPU_M = 2000.0
 VIRTUAL_MEM_MI = 4096.0
 BACKGROUND = 0.03
@@ -41,6 +42,7 @@ P_IDLE, P_MAX = 0.6, 1.0
 RHO_CAP = 0.95
 EPS = 1e-6
 PREF_FILE = "intent-engine/state/current_preference.json"
+PREF_POLL_S = 0.25   # check the intent file at most 4x per second
 CP_LABEL = "node-role.kubernetes.io/control-plane"
 
 
@@ -138,8 +140,13 @@ class PreferenceSource:
 
     def __init__(self):
         self.mtime, self.cached = None, dict(self.DEFAULT)
+        self.checked = -1.0
 
     def get(self):
+        now = time.monotonic()
+        if now - self.checked < PREF_POLL_S:
+            return self.cached
+        self.checked = now
         try:
             mt = os.stat(PREF_FILE).st_mtime_ns
         except OSError:
@@ -187,7 +194,7 @@ class ApiState:
     def workers(self):
         nodes = self.v1.list_node(label_selector=f"!{CP_LABEL}").items
         nodes.sort(key=lambda n: n.metadata.name)
-        return nodes[:NUM_MODEL_NODES]
+        return nodes[:LIMIT["n"]]
 
     def state(self, workers):
         return accumulate(self.v1.list_namespaced_pod(self.ns).items,
@@ -261,7 +268,7 @@ class CacheState:
             nodes = [n for n in self.nodes.values()
                      if CP_LABEL not in (n.metadata.labels or {})]
         nodes.sort(key=lambda n: n.metadata.name)
-        return nodes[:NUM_MODEL_NODES]
+        return nodes[:LIMIT["n"]]
 
     def state(self, workers):
         with self.lock:
@@ -299,6 +306,18 @@ class IntentScheduler:
             self.model.policy.set_training_mode(False)
             if infer_mode == "direct":
                 self._self_check()
+        if policy == "scorer":
+            import sys as _sys
+            import torch as th
+            th.set_num_threads(1)
+            _sys.path.insert(0, os.path.join(os.path.dirname(
+                os.path.abspath(__file__)), "..", "..", "scripts"))
+            import scalable_policy as _sp
+            self.sp = _sp
+            self.scorer = _sp.load(model_path)
+            LIMIT["n"] = 10_000
+        if policy != "ppo":
+            LIMIT["n"] = 10_000   # only the 5-node PPO keeps the limit
         self.state = (CacheState(self.v1, ns) if state_mode == "cache"
                       else ApiState(self.v1, ns))
         self.deferred = set()
@@ -361,6 +380,13 @@ class IntentScheduler:
             cand = np.where(allowed)[0]
             slack = (1 - cpu[cand] - pc) + (1 - mem[cand] - pm)
             a = int(cand[np.argmin(slack)])
+        elif self.policy == "scorer":
+            feats = []
+            for i in range(k):
+                feats += [cpu[i], mem[i], float(count[i] > 0)]
+            feats += [pc, pm, min(dur / 100.0, 1.0)] + pref["w"].tolist()
+            obs = np.clip(np.asarray(feats, dtype=np.float32), 0.0, 1.0)
+            a = self.sp.choose(self.scorer, obs, allowed.astype(bool), k)
         else:
             # same 21-feature layout as IntentSchedEnvV2._get_obs()
             feats = []
@@ -405,7 +431,7 @@ class IntentScheduler:
     def schedule_one(self, pod):
         t0 = time.perf_counter()
         pref = self.prefs.get()
-        if self.policy == "ppo":
+        if self.policy in ("ppo", "scorer"):
             pref = dict(pref)
             default_cap = mode_default_cap(pref)
             if pref["cap"] is None:
@@ -497,7 +523,7 @@ class IntentScheduler:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=["ppo", "least_loaded", "best_fit"],
+    ap.add_argument("--policy", choices=["ppo", "scorer", "least_loaded", "best_fit"],
                     default="ppo")
     ap.add_argument("--namespace", default="intentsched-demo")
     ap.add_argument("--model", default="rl/models/intentsched_ppo_v24_bc.zip")

@@ -1,2 +1,20 @@
 nohup: ignoring input
 n= 50 scorer (new)       done (4s)
+n= 50 greedy             done (2096s)
+n= 50 best_fit           done (3s)
+n= 50 least_loaded       done (2s)
+
+SCALABILITY (simulator, held-out seeds 1000-1004, cap 0.75 except Least-Loaded; mean ± std)
+   n Policy                       Energy   Awake frac     Mean lat      SLO %   Succ %   ms/decision   p95 ms
+  50 scorer (new)          39981.8±458.8    0.47±0.01    2.67±0.04    0.0±0.0    100.0   0.165±0.006    0.284
+  50 greedy                39854.0±296.4    0.46±0.00    2.66±0.05    0.0±0.0    100.0 196.857±2.601  242.279
+  50 best_fit              38641.1±333.7    0.44±0.00    3.40±0.01    0.0±0.0    100.0   0.021±0.001    0.035
+  50 least_loaded          72056.7±110.9    0.99±0.00    1.52±0.01    0.0±0.0    100.0   0.013±0.000    0.022
+
+SIGN CONSISTENCY (scorer minus other, over 5 seeds; n=5 seeds cannot reach p<0.05 with Wilcoxon)
+  n= 50 vs greedy    energy_total         diff= +127.858  lower in 2/5
+  n= 50 vs greedy    mean_latency_factor  diff=   +0.016  lower in 1/5
+  n= 50 vs best_fit  energy_total         diff=+1340.692  lower in 0/5
+  n= 50 vs best_fit  mean_latency_factor  diff=   -0.729  lower in 5/5
+
+Saved results/scalable_eval.csv

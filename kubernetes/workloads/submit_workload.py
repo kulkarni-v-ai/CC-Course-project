@@ -23,6 +23,8 @@ def main():
     ap.add_argument("--scheduler", default="intentsched")
     ap.add_argument("--namespace", default="intentsched-demo")
     ap.add_argument("--prefix", default="w")
+    ap.add_argument("--dur-scale", type=float, default=1.0,
+                    help="multiply pod run time (bigger clusters)")
     args = ap.parse_args()
 
     config.load_kube_config()
@@ -38,6 +40,7 @@ def main():
     for i, (c, m, d) in enumerate(pods):
         cpu_m = max(int(round(c * VIRTUAL_CPU_M)), 1)
         mem_mi = max(int(round(m * VIRTUAL_MEM_MI)), 1)
+        d = d * args.dur_scale
         sleep_s = max(int(round(d / args.rate)), 1)
         name = f"{args.prefix}-{args.seed}-{i:03d}"
         pod = client.V1Pod(

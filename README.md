@@ -1,204 +1,258 @@
 # IntentSched
+
 ### Intent-Driven, SLO-Constrained Kubernetes Pod Scheduling
 
-IntentSched is a research and course-project prototype exploring how high-level scheduling preferences can be translated into bounded configuration and applied by a fast Kubernetes scheduling component.
+IntentSched is a Cloud Computing course project and research prototype exploring how high-level operator scheduling preferences can be translated into bounded configuration and enforced by a fast, deterministic Kubernetes scheduling loop.
 
-The operator expresses preferences such as energy efficiency, latency, and workload balance. An intent-processing layer converts those preferences into a validated configuration. The scheduler then applies Kubernetes feasibility checks and policy constraints before ranking eligible nodes and binding a Pod.
+Operators express goals such as energy efficiency, low latency, or workload balance in natural language or structured JSON. An intent engine translates and validates those preferences against strict schema bounds, writing versioned preference state atomically with an audit trail. A separate out-of-cluster Kubernetes scheduler plugin reads that preference state, applies Kubernetes feasibility predicates and an explicit utilization-cap action mask, ranks eligible worker nodes with a size-independent learned scorer (or baseline heuristics), and binds Pods via the Kubernetes API.
 
-> **Research prototype, not a production-ready Kubernetes scheduler.** Energy and latency values in the simulator are model-based proxies, not measurements of physical power consumption or application response time. Kubernetes integration tests ran in Kind, whose worker nodes share the underlying host.
+> **Research prototype, not a production-ready Kubernetes scheduler.** Energy and latency values in the simulator and Kind logs are model-based proxies, not measurements of physical server power or end-to-end application latency. Kubernetes integration tests ran in local Kind clusters whose worker nodes share a single host machine.
 
-## Why IntentSched?
+---
 
-Kubernetes scheduling is primarily concerned with placing Pods on feasible nodes. IntentSched investigates a complementary question:
+## Key Design Idea: Decoupled Slow & Fast Loops
 
-**Can an operator express operational goals at a higher level, while keeping actual Pod placement in a deterministic, bounded, and fast scheduling path?**
+Kubernetes scheduling places Pods on feasible nodes under tight latency budgets. IntentSched separates **policy translation** from **per-Pod placement**:
 
-The design separates two responsibilities:
+- **Slow path (Intent / Configuration):** Translates operator intent (via rule-based parser, Groq API, or local Ollama), enforces strict schema and bound validation (`MIN_W = 0.05`, `MAX_W = 0.90`, `max_node_utilization` in `[0.50, 0.95]`, `extra="forbid"`), and updates preference state atomically with an audit log.
+- **Fast path (Pod Scheduling):** Evaluates live Pod/node predicates (`Ready`, taints/tolerations, `nodeSelector`, virtual resource fit), applies an explicit utilization-cap action mask, scores allowed candidate nodes, and binds the Pod while tracking assumed placements locally to avoid watch-cache race conditions.
 
-- **Intent/configuration path (slower):** parse or translate operator intent into structured preferences; validate bounds; record changes.
-- **Scheduling path (fast):** evaluate live Pod/node feasibility, apply constraints, score eligible nodes, and bind the Pod.
+The LLM is **never** in the per-Pod scheduling loop and cannot nominate specific nodes or bypass feasibility constraints.
 
-The LLM is not responsible for selecting a node for an individual Pod.
-
-## Research questions and design goals
-
-- Can energy, latency, and balance preferences be represented as bounded scheduler configuration?
-- How well do preference-conditioned PPO policies compare with simple greedy scheduling?
-- Does behavior cloning preserve preference steering when the expert policy's decisions are weakly preference-sensitive?
-- Can an explicit utilization constraint provide predictable latency-oriented steering?
-- Can a shared candidate-node scorer scale to cluster sizes not seen during training?
+---
 
 ## Architecture
 
 ```text
-Operator intent
-      |
-      v
-Intent engine / optional LLM adapter
-      |
-      v
-Schema validation + bounded preferences
-      |
-      v
-Atomic preference state + audit log
-      |
-      | (configuration; outside per-Pod critical path)
-      v
-Kubernetes scheduler plugin
-      |
-      +--> Pod/node feasibility checks
-      |
-      +--> Utilization-cap action mask
-      |
-      +--> Candidate node scoring
-      |       |
-      |       +--> Scalable learned scorer / comparison policies
-      |
-      v
-Select eligible node
-      |
-      v
-Bind Pod through Kubernetes API
+Operator intent (NL / JSON)
+      │
+      ▼
+Intent engine (intent-engine/intent_cli.py + llm_adapter.py)
+      │  [rule | groq | ollama]
+      ▼
+Schema & policy validation (intent-engine/schema.py)
+      │  bounds, weight normalization, reject unknown fields
+      ▼
+Atomic state + audit log (intent-engine/state/)
+      │
+      │  (asynchronous config read via mtime polling)
+      ▼
+Kubernetes scheduler plugin (kubernetes/scheduler-plugin/intentsched_scheduler.py)
+      ├─► Informer watch cache + local assumed-pod tracking
+      ├─► Kubernetes feasibility predicates & virtual resource fit
+      ├─► Explicit utilization-cap action mask (L <= 1 / (1 - rho))
+      └─► Candidate node scoring (NodeScorer / PPO / Best-Fit / Least-Loaded)
+      │
+      ▼
+Select highest-scoring allowed node & bind Pod via Kubernetes API
 ```
 
-## Scheduling approach
+For deeper architectural details, see [docs/architecture.md](docs/architecture.md) and [docs/scheduling_algorithm.md](docs/scheduling_algorithm.md).
 
-For a pending Pod, the scheduler:
+---
 
-1. Identifies candidate nodes.
-2. Applies Kubernetes feasibility requirements and resource constraints.
-3. Computes the utilization-based cap and masks candidates that would violate it, when enabled.
-4. Scores remaining candidates using the selected scheduling policy.
-5. Selects the highest-scoring allowed node.
-6. Binds the Pod and updates its local/watch-cache state to account for scheduling delays.
+## Scheduling Algorithm & Utilization Cap
 
-The final scalable scorer evaluates each candidate node independently using a shared feature-based model. This avoids a fixed-size observation tied to one cluster width.
+For each pending Pod with `spec.schedulerName: intentsched`, the scheduler:
 
-### Scalable scorer inputs
+1. Filters worker nodes using Kubernetes predicates (`Ready`, `unschedulable`, taints/tolerations, `nodeSelector`) and virtual capacity fit (`2000m` CPU, `4096Mi` memory per Kind worker).
+2. Enforces the utilization cap $\rho_{\max}$ (from validated operator intent) as an action mask. Using the simulator's M/M/1-style congestion proxy:
 
-The implementation uses 12 features:
+$$L = \frac{1}{1 - \rho}$$
 
-1. Node CPU utilization
-2. Node memory utilization
-3. Node awake/active indicator
-4. Incoming Pod CPU request
-5. Incoming Pod memory request
-6. Pod duration
-7. Energy preference weight
-8. Latency preference weight
-9. Balance preference weight
-10. Cluster mean CPU utilization
-11. Cluster CPU-utilization standard deviation
-12. Fraction of nodes awake
+a target modeled slowdown bound of $L \le 4$ corresponds to:
 
-The scorer ranks candidates; it does not override feasibility or the utilization cap.
+$$\frac{1}{1 - \rho} \le 4 \quad \Longrightarrow \quad \rho \le 0.75$$
 
-## Research evolution
+Under `soft` rule strength, if no feasible node satisfies the cap, the mask relaxes gracefully to the base feasibility cap (`0.95`) rather than leaving Pods indefinitely pending; under `hard` strength, the Pod stays pending until capacity frees up.
 
-The project evolved through several approaches:
+3. Scores each remaining candidate node using the shared size-independent `NodeScorer` MLP (`scripts/scalable_policy.py`, checkpoint `rl/models/node_scorer.pt`) over **12 per-candidate features**:
+   - **Node state (3):** CPU utilization, memory utilization, awake/active indicator
+   - **Incoming Pod (3):** CPU request, memory request, duration
+   - **Operator preferences (3):** energy weight $w_E$, latency weight $w_L$, balance weight $w_B$
+   - **Cluster context (3):** mean CPU utilization, CPU utilization std. dev., fraction of nodes awake
+4. Selects the highest-scoring allowed node and issues a Kubernetes `Binding` object.
 
-1. **Preference-conditioned PPO (v2.2):** one policy was trained across varying preference weights with a hybrid reward.
-2. **Greedy baseline:** candidate nodes were evaluated using the same immediate reward. Greedy outperformed the PPO implementation in energy across tested preference settings and captured more of the PPO reward. This exposed an optimization/performance gap in the PPO approach; it does not establish that reinforcement learning is inherently unsuitable.
-3. **PPO with utilization-cap episodes (v2.3):** adding cap episodes did not produce reliable preference steering; the steering behavior was inverted.
-4. **Behavior cloning (v2.4-BC):** the policy was trained on 40,000 greedy decisions. It matched the expert behavior but preference sensitivity largely disappeared because the expert's choices were themselves weakly affected by the preference weights.
-5. **Utilization-cap steering:** a transparent constraint was introduced to provide predictable latency-oriented control independent of learned policy preference sensitivity.
-6. **Shared scalable node scorer:** a candidate-wise neural scorer was trained over smaller cluster sizes and evaluated at larger, unseen sizes, including 50 nodes.
+Because `NodeScorer` evaluates each candidate independently with cluster-level summary statistics, the same trained weights generalize across arbitrary cluster sizes without retraining.
 
-The project’s research value is in the measured comparisons, design lessons, and final hybrid architecture—not in claiming PPO beats greedy.
+---
 
-## Utilization cap and modeled latency
+## Experimental Results
 
-The simulator uses an M/M/1-style slowdown proxy:
+### 1. 50-Node Simulator Scalability (Unseen Cluster Size)
 
-\[
-L = \frac{1}{1-\rho}
-\]
+`NodeScorer` was trained on simulator cluster sizes of 5, 10, 20, and 30 nodes (training seeds `10000+`) and evaluated on held-out seeds `1000–1004` across 5, 10, 20, and an unseen size of **50 nodes** (energy intent `(0.8, 0.1, 0.1)`, soft utilization cap `0.75` for all policies except Least-Loaded; source: [`results/scalable_eval_50.csv`](results/scalable_eval_50.csv)):
 
-where \(\rho\) represents utilization and \(L\) is a modeled latency/slowdown factor.
-
-For a modeled bound of \(L \leq 4\):
-
-\[
-\frac{1}{1-\rho} \leq 4 \quad \Rightarrow \quad \rho \leq 0.75
-\]
-
-The cap is enforced as a candidate action mask. It can spread workload and reduce modeled congestion, but may activate additional nodes and increase energy use. This is a simulator-derived modeling constraint, not a real application latency guarantee.
-
-## Selected 50-node simulator results
-
-Mean results across seeds 1000–1004:
-
-| Policy | Mean energy proxy | Mean latency factor | Success | Mean decision time |
+| Policy | Mean Energy Proxy | Mean Latency Factor | Success | Mean Decision Time |
 |---|---:|---:|---:|---:|
-| IntentSched scorer | 39,981 | 2.673 | 100% | 0.165 ms |
-| Greedy | 39,854 | 2.657 | 100% | 196.86 ms |
-| Best-Fit | 38,641 | 3.401 | 100% | 0.022 ms |
-| Least-Loaded | 72,057 | 1.517 | 100% | 0.013 ms |
+| **IntentSched Scorer (`node_scorer.pt`)** | 39,982 | 2.673 | 100% | **0.165 ms** |
+| Greedy (same immediate reward) | 39,854 | 2.657 | 100% | 196.86 ms |
+| Best-Fit (cap 0.75) | 38,641 | 3.401 | 100% | 0.021 ms |
+| Least-Loaded (no cap) | 72,057 | 1.518 | 100% | 0.013 ms |
 
-Interpretation:
+- The learned scorer tracks the Greedy reward closely while cutting per-decision CPU inference latency from **196.86 ms** to **0.165 ms** (~1,192× faster in this single-threaded benchmark).
+- Best-Fit achieves slightly lower modeled energy, while Least-Loaded achieves the lowest modeled latency factor by spreading Pods across ~49.4 of 50 nodes. IntentSched provides a configurable, fast trade-off rather than dominating every individual axis.
 
-- The learned scorer is close to greedy on the reported energy and latency proxies, with much lower decision time in this benchmark.
-- Best-Fit has a lower energy proxy in this table.
-- Least-Loaded has the lowest latency factor in this table.
-- IntentSched should be described as a compromise/learned scoring approach, not as universally superior to every baseline.
-- All listed policies report 100% success for this evaluation; success alone does not distinguish them.
+### 2. Kind Kubernetes Cluster Validation (5-Worker & 10-Worker)
 
-Reported scorer decision time is approximately 1,190× lower than greedy in this 50-node evaluation. This comparison is benchmark-specific and should be reproduced under the same environment before generalizing.
+All Kubernetes integration benchmarks ran against local Kind clusters using `intentsched_scheduler.py` with watch-cache state (`--state cache`) and direct PyTorch inference (`--infer direct`).
 
-## Kubernetes validation
+**5-worker Kind cluster** (120 Pods/run, seeds `1000–1004`; source: [`results/k8s_final/summary.csv`](results/k8s_final/summary.csv)):
 
-The project includes Kind-based tests with 5-worker and 10-worker clusters and workloads of 120 Pods per benchmark run. Reported runs achieved all 120 placements, with around 40% lower modeled power than Least-Loaded in the referenced test and no placements beyond the configured modeled 4× latency bound when the cap was active.
+| Configuration | Mean Awake Nodes | Modeled Power | Mean Latency Factor | >4× Violations | Mean Decision / Bind |
+|---|---:|---:|---:|---:|---:|
+| `ppo_energy` (v2.4-BC, cap 0.75) | 2.61 | 2.143 | 2.236 | **0.0%** | 7.74 ms / 23.58 ms |
+| `ppo_latency` (v2.4-BC, cap 0.60) | 3.20 | 2.505 | 1.784 | **0.0%** | 7.42 ms / 23.41 ms |
+| `bestfit_cap` (cap 0.75) | 2.51 | 2.086 | 2.761 | **0.0%** | 6.33 ms / 23.25 ms |
+| `bestfit` (no cap) | 1.98 | 1.761 | 10.178 | 65.5% | 6.61 ms / 23.36 ms |
+| `least_loaded` (no cap) | 4.92 | 3.558 | 1.503 | **0.0%** | 6.52 ms / 24.07 ms |
+| `ppo_v22_energy` (v2.2, no cap) | 2.45 | 2.046 | 5.761 | 36.5% | 7.62 ms / 23.08 ms |
 
-Kind workers share the physical host. These tests validate integration behavior and scheduling flow; they are not a physical multi-server energy or latency evaluation.
+**10-worker Kind cluster** (240 Pods/run, seeds `1000–1002`; source: [`results/k8s_scale10/summary.csv`](results/k8s_scale10/summary.csv)):
 
-## Repository areas
+| Configuration | Mean Awake Nodes | Modeled Power | Mean Latency Factor | >4× Violations | Mean Decision / Bind |
+|---|---:|---:|---:|---:|---:|
+| `scorer_energy` (`node_scorer.pt`, cap 0.75) | 4.73 | 3.984 | 2.380 | **0.0%** | 5.57 ms / 19.95 ms |
+| `scorer_latency` (`node_scorer.pt`, cap 0.60) | 7.82 | 5.874 | 1.526 | **0.0%** | 5.40 ms / 19.65 ms |
+| `bestfit_cap` (cap 0.75) | 4.66 | 3.944 | 2.968 | **0.0%** | 4.32 ms / 20.16 ms |
+| `least_loaded` (no cap) | 9.81 | 7.095 | 1.491 | **0.0%** | 5.24 ms / 20.54 ms |
+
+On the 10-worker cluster, `scorer_energy` reduced modeled power by **~43.9%** compared to `least_loaded` (`3.984` vs `7.095`) while maintaining **0.0%** violations above the 4× latency proxy bound.
+
+<p align="center">
+  <img src="results/k8s_final/k8s_final.png" alt="5-worker Kind benchmark results" width="48%" />
+  <img src="results/k8s_scale10/k8s_final.png" alt="10-worker Kind benchmark results" width="48%" />
+</p>
+
+### 3. Scheduler Decision-Latency Optimization
+
+Replacing per-decision Kubernetes API `LIST` calls (`--state api`) with a watch-based informer cache + local assumed-pod tracking (`--state cache`) reduced mean state-fetch time from **71.12 ms** to **0.20 ms** in the A/B benchmark (`results/latency_ab/`), lowering total scheduling decision time from **76.46 ms** (`legacy`) to **7.37–9.55 ms**.
+
+---
+
+## Research Evolution Summary
+
+IntentSched evolved through six documented iterations (detailed in [docs/research_evolution.md](docs/research_evolution.md)):
+
+1. **Preference-conditioned PPO (v2.2):** Trained a single MaskablePPO policy across random preference vectors; preference steering was inconsistent.
+2. **Greedy ablation:** One-step greedy evaluation on the same immediate reward outperformed PPO v2.2 on energy across tested weights, pinpointing an optimization gap.
+3. **PPO with utilization-cap episodes (v2.3):** Training with cap episodes still showed inverted/unreliable preference steering.
+4. **Behavior cloning (v2.4-BC):** Cloning 40,000 greedy decisions matched greedy performance, but revealed that the expert decisions themselves varied only weakly with preference weights.
+5. **Explicit utilization-cap steering:** Moved latency protection from soft preference weights into an explicit, schema-validated utilization cap derived from $L = 1/(1 - \rho)$.
+6. **Size-independent shared `NodeScorer`:** Replaced fixed-width cluster observations (`3N + 6`) with a candidate-wise 12-feature MLP trained on 5–30 nodes and evaluated up to 50 nodes in simulation and 10 workers in Kind.
+
+---
+
+## Quick Start & Usage
+
+### Prerequisites
+
+- Python 3.10+ with `numpy`, `torch`, `pydantic`, `requests`, `gymnasium`, `stable-baselines3`, `sb3-contrib`, `kubernetes`, `matplotlib`
+- For Kubernetes tests: `docker`, `kubectl`, and `kind` (tested in WSL Ubuntu with Docker Desktop)
+- Optional for LLM intent translation: `GROQ_API_KEY` (for `--provider groq`) or local [Ollama](https://ollama.com/) (`--provider ollama`)
+
+Run all commands from the repository root with `PYTHONPATH=.` (or `export PYTHONPATH="$PWD"`).
+
+### 1. Verify Simulator Environment
+
+```bash
+PYTHONPATH=. python tests/test_env_v2.py
+```
+
+### 2. Translate & Validate Operator Intent
+
+```bash
+# Offline keyword baseline (no API key needed)
+python intent-engine/intent_cli.py --provider rule "Save energy overnight."
+
+# Groq LLM provider (requires GROQ_API_KEY in environment or .env)
+python intent-engine/intent_cli.py --provider groq \
+  "Keep 95% of requests under 200 ms and never overload any node."
+
+# Direct schema/policy validation test
+python intent-engine/intent_cli.py --raw-json \
+  '{"mode":"energy_priority","weights":{"energy":0.8,"latency":0.1,"balance":0.1},"max_node_utilization":0.75}'
+```
+
+Validated preferences are written atomically to `intent-engine/state/current_preference.json` and logged to `intent-engine/state/audit_log.jsonl`.
+
+### 3. Train & Evaluate the Scalable Node Scorer (Simulator)
+
+```bash
+# Train size-independent NodeScorer on cluster sizes 5, 10, 20, 30 -> rl/models/node_scorer.pt
+PYTHONPATH=. python -u scripts/train_scalable.py
+
+# Evaluate across cluster sizes 5, 10, 20, 50 on held-out seeds 1000-1004 -> results/scalable_eval.csv
+PYTHONPATH=. python -u scripts/eval_scalable.py
+```
+
+### 4. Run on a Local Kind Kubernetes Cluster
+
+```bash
+# Create a 5-worker or 10-worker Kind cluster
+kind create cluster --config kubernetes/kind/kind-5workers.yaml
+# or: kind create cluster --config kubernetes/kind/kind-10workers.yaml
+
+# Start the IntentSched out-of-cluster scheduler
+PYTHONPATH=. python -u kubernetes/scheduler-plugin/intentsched_scheduler.py \
+  --policy scorer --model rl/models/node_scorer.pt --state cache --infer direct
+
+# In another terminal, submit a reproducible workload (namespace: intentsched-demo)
+PYTHONPATH=. python kubernetes/workloads/submit_workload.py --seed 1000 --pods 120 --rate 1
+```
+
+End-to-end automated benchmark scripts:
+
+```bash
+bash scripts/run_k8s_final.sh   # 5-worker benchmark (120 Pods/run, seeds 1000-1004)
+bash scripts/run_k8s_scale.sh   # 10-worker benchmark (240 Pods/run, seeds 1000-1002)
+bash scripts/run_demo.sh        # Live demo switching from energy -> latency intent mid-run
+bash scripts/latency_ab.sh      # Decision latency A/B comparison (api vs cache vs direct)
+```
+
+> **Safety note:** Do not run these manifests or workload scripts against a shared or production Kubernetes cluster. Always use a disposable local Kind cluster. See [docs/setup_and_deployment.md](docs/setup_and_deployment.md).
+
+---
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Decoupled slow/fast paths, components, and runtime boundaries |
+| [docs/scheduling_algorithm.md](docs/scheduling_algorithm.md) | Feasibility filtering, utilization-cap mask, and 12-feature candidate scoring |
+| [docs/research_evolution.md](docs/research_evolution.md) | Progression from PPO v2.2 through greedy ablation, BC, caps, and `NodeScorer` |
+| [docs/experimental_methodology.md](docs/experimental_methodology.md) | Simulator vs. Kind tracks, metric definitions, and reproducibility checklist |
+| [docs/setup_and_deployment.md](docs/setup_and_deployment.md) | Environment notes, Kind setup guidance, and cluster safety |
+| [docs/limitations.md](docs/limitations.md) | Modeling assumptions, proxy caveats, and responsible claim boundaries |
+
+---
+
+## Repository Layout
 
 | Path | Purpose |
 |---|---|
-| `intent-engine/` | Intent schema, CLI, optional LLM adapter, preference state and audit |
-| `kubernetes/scheduler-plugin/` | Kubernetes scheduling plugin and policy integration |
-| `kubernetes/kind/` | Kind cluster configurations |
-| `kubernetes/workloads/` | Test workload manifests |
-| `simulator/` | Scheduling environment and workload simulation |
-| `rl/models/` | Saved learned policy/scorer models |
-| `scripts/` | Training, evaluation, experiments, and demo scripts |
-| `results/` | Experiment outputs, benchmark tables, plots, and logs |
-| `tests/` | Automated tests |
+| [`intent-engine/`](intent-engine/) | Pydantic schema (`schema.py`), CLI (`intent_cli.py`), LLM/rule adapters (`llm_adapter.py`), preference state & audit log |
+| [`kubernetes/scheduler-plugin/`](kubernetes/scheduler-plugin/) | Out-of-cluster Python scheduler (`intentsched_scheduler.py`) with watch cache & direct inference |
+| [`kubernetes/kind/`](kubernetes/kind/) | Kind cluster configs (`kind-cluster.yaml`, `kind-5workers.yaml`, `kind-10workers.yaml`) |
+| [`kubernetes/workloads/`](kubernetes/workloads/) | Reproducible Pod workload submitter (`submit_workload.py`) |
+| [`simulator/`](simulator/) | Gymnasium environments (`intentsched_env.py`, `intentsched_env_v2.py`) and workload generators |
+| [`rl/models/`](rl/models/) | Saved checkpoints (`node_scorer.pt`, `intentsched_ppo_v2.zip`–`v24_bc.zip`) |
+| [`scripts/`](scripts/) | Training, scalability evaluation, Kind benchmark runners, and plotting/analysis scripts |
+| [`results/`](results/) | CSV summaries, scheduler logs, and PNG plots from simulator and Kind runs |
+| [`tests/`](tests/) | Environment sanity check (`test_env_v2.py`) |
+| [`docs/`](docs/) | Architecture, methodology, evolution, setup, and limitations documentation |
 
-File names and commands may vary between experimental and final implementations. Consult the actual scripts and configuration files before running a command.
-
-## Reproducibility
-
-For reproducible evaluation, record:
-
-- Git commit and model checkpoint
-- Python and package versions
-- Kubernetes/Kind versions and cluster configuration
-- Workload generator settings and seed
-- Scheduling policy and preference weights
-- Whether the utilization cap is enabled and its threshold
-- Metrics definitions and whether reported times include API/network overhead
-
-The repository contains experiments and artifacts from multiple development iterations. Results should be tied to the corresponding script, model, configuration, and commit—not treated as one interchangeable benchmark.
+---
 
 ## Limitations
 
-- Energy is a simulator proxy; no physical server power measurements are reported here.
-- Latency is modeled using a utilization-based slowdown approximation, not measured application latency.
-- Kind worker nodes share one physical machine.
-- PPO preference steering was not consistently successful in the tested versions.
-- Greedy and heuristic baselines can outperform the scorer on individual metrics.
-- The shared scorer's generalization is demonstrated by the reported simulator experiments; broader cluster and workload validation remains future work.
-- The project is a research/course prototype and is not ready for production deployment without hardening, reliability testing, and operational evaluation.
+- **Proxy metrics:** Energy and latency values are simulator/model proxies (`P_idle + (P_max - P_idle) * cpu` and `1 / (1 - rho)`), not physical watt-meter readings or real application tail latencies.
+- **Single-host Kind cluster:** All Kind worker containers share one physical host; Kind experiments validate Kubernetes scheduling integration and relative placement behavior rather than physical multi-node power savings.
+- **Baseline trade-offs:** Best-Fit achieves lower modeled energy on some workloads (at higher modeled congestion without a cap), and Least-Loaded achieves lower modeled latency by keeping nearly all nodes active.
+- **Prototype scope:** Requires security hardening, leader election/HA, real cluster telemetry, and physical-cluster evaluation before any production use.
 
-## Course project
-
-IntentSched is also submitted as a Kubernetes/cloud-computing course project. The repository includes implementation, simulator, integration experiments, and research documentation to support technical review and viva preparation.
-
-## Citation
-
-If referencing this work, please cite the project repository and its associated paper draft/presentation. Add complete author, institution, date, and publication metadata once finalized. A citation file should not be published with invented or incomplete bibliographic details.
+---
 
 ## License
 
-No license is declared in this documentation bundle. Choose and add a license explicitly before presenting the repository as open source.
+No license is currently declared in this repository. Add an explicit license file (e.g., MIT or Apache-2.0) before distributing or presenting this project as open source.

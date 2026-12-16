@@ -14,3 +14,6 @@ docs/reference_audit/
 *.bak
 *.bak[0-9]*
 *.bak_*
+COURSE PROJECT/
+IntentSched_Documentation_Bundle/
+IntentSched_Documentation_Bundle.zip

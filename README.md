@@ -212,6 +212,22 @@ bash scripts/latency_ab.sh      # Decision latency A/B comparison (api vs cache 
 
 > **Safety note:** Do not run these manifests or workload scripts against a shared or production Kubernetes cluster. Always use a disposable local Kind cluster. See [docs/setup_and_deployment.md](docs/setup_and_deployment.md).
 
+### 5. Launch the IntentSched Cloud Console (Web GUI)
+
+A light-themed web console (`dashboards/`) provides an interactive control plane over the simulator, `node_scorer.pt`, intent translator/validator, benchmark explorer, and Kind cluster status:
+
+```bash
+# Requires: fastapi, uvicorn, python-dotenv, torch, numpy, pydantic, requests
+python -m uvicorn dashboards.app:app --host 127.0.0.1 --port 8501
+# Then open http://127.0.0.1:8501
+```
+
+Capabilities:
+- **Overview:** Active policy summary, interactive $L = 1/(1-\rho)$ utilization-cap curve, and 50-node benchmark table.
+- **Cluster Simulator:** Run 5–50 node episodes (`scorer`, `best_fit`, `least_loaded`, `greedy`) with soft/hard caps, inspect per-node CPU/memory/slowdown playback, and compare policies on the same seed.
+- **Intent & Policy Engine:** Translate natural language (`rule`, `groq`, `ollama`) or raw JSON with dry-run preview or atomic state updates + audit log viewer.
+- **Benchmarks & Scale / Architecture:** Interactive scaling charts, 5- and 10-worker Kind tables, recorded figures, and live kubeconfig cluster check.
+
 ---
 
 ## Documentation
@@ -232,6 +248,7 @@ bash scripts/latency_ab.sh      # Decision latency A/B comparison (api vs cache 
 | Path | Purpose |
 |---|---|
 | [`intent-engine/`](intent-engine/) | Pydantic schema (`schema.py`), CLI (`intent_cli.py`), LLM/rule adapters (`llm_adapter.py`), preference state & audit log |
+| [`dashboards/`](dashboards/) | Light cloud-themed FastAPI + web console (`app.py`, `sim_core.py`, `static/`) |
 | [`kubernetes/scheduler-plugin/`](kubernetes/scheduler-plugin/) | Out-of-cluster Python scheduler (`intentsched_scheduler.py`) with watch cache & direct inference |
 | [`kubernetes/kind/`](kubernetes/kind/) | Kind cluster configs (`kind-cluster.yaml`, `kind-5workers.yaml`, `kind-10workers.yaml`) |
 | [`kubernetes/workloads/`](kubernetes/workloads/) | Reproducible Pod workload submitter (`submit_workload.py`) |

@@ -223,10 +223,11 @@ python -m uvicorn dashboards.app:app --host 127.0.0.1 --port 8501
 ```
 
 Capabilities:
-- **Overview:** Active policy summary, interactive $L = 1/(1-\rho)$ utilization-cap curve, and 50-node benchmark table.
-- **Cluster Simulator:** Run 5–50 node episodes (`scorer`, `best_fit`, `least_loaded`, `greedy`) with soft/hard caps, inspect per-node CPU/memory/slowdown playback, and compare policies on the same seed.
-- **Intent & Policy Engine:** Translate natural language (`rule`, `groq`, `ollama`) or raw JSON with dry-run preview or atomic state updates + audit log viewer.
-- **Benchmarks & Scale / Architecture:** Interactive scaling charts, 5- and 10-worker Kind tables, recorded figures, and live kubeconfig cluster check.
+- **Live Monitoring:** Real-time Pod placement stream (`node_scorer.pt` + active `current_preference.json`) and Kind log replay (`results/k8s_demo.csv`, `k8s_scale10`, `k8s_final`), with 6 sparkline KPIs, interactive hover-crosshair time-series charts, per-node circular CPU gauges, decision-latency breakdown, and live Pod event log.
+- **How It Works:** Interactive 7-stage pipeline walkthrough, live 12-feature `NodeScorer` decision inspector showing mask rejections and per-node logits, interactive $L = 1/(1-\rho)$ cap curve, and live kubeconfig cluster check.
+- **Simulator Lab:** Run 5–50 node episodes (`scorer`, `best_fit`, `least_loaded`, `greedy`), scrub node placements, and compare policies with an interactive Pareto trade-off scatter plot.
+- **Benchmarks & Analytics:** Interactive 5→50 node scaling charts, 5/10-worker Kind summaries, scheduler latency A/B breakdown, Groq vs. Rule intent benchmark table, and saved figures.
+- **Groq AI Cloud Copilot:** Docked chatbot backed by Groq (`GROQ_API_KEY` / `GROQ_MODEL`) for monitoring Q&A, architecture explanations, and natural-language policy updates with Pydantic schema validation and live cluster sync.
 
 ---
 

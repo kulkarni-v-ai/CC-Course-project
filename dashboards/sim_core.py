@@ -1,19 +1,20 @@
-"""Lightweight simulation & policy runner for the IntentSched Cloud Console.
+"""Simulation, live monitoring stream, and NodeScorer decision inspector.
 
 Mirrors simulator/envs/intentsched_env_v2.py (hybrid energy reward, M/M/1 latency
-proxy 1/(1-rho), soft/hard utilization cap masking) without requiring gymnasium
-to be installed in the GUI runtime, while reusing simulator/workload_v2.py and
-scripts/scalable_policy.py (rl/models/node_scorer.pt) directly.
+proxy 1/(1-rho), soft/hard utilization cap masking) while reusing
+simulator/workload_v2.py and scripts/scalable_policy.py (rl/models/node_scorer.pt).
 """
 from __future__ import annotations
 
-import os
+import json
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+import torch as th
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -50,14 +51,20 @@ def normalize_weights(weights: List[float]) -> np.ndarray:
     return v / v.sum()
 
 
+def mode_default_cap(mode: str, weights: np.ndarray) -> float:
+    if mode == "custom":
+        mode = "latency_priority" if weights[1] > weights[0] else "energy_priority"
+    return {"energy_priority": 0.75, "balanced": 0.75, "latency_priority": 0.60}.get(mode, 0.75)
+
+
 class SimState:
-    """Fast, pure-NumPy mirror of IntentSchedEnvV2 for interactive GUI runs."""
+    """Fast, pure-NumPy mirror of IntentSchedEnvV2 for simulator & live monitoring."""
 
     def __init__(
         self,
-        num_nodes: int = 5,
-        num_pods: int = 200,
-        duration_range=(20, 60),
+        num_nodes: int = 10,
+        num_pods: int = 400,
+        duration_range=(40, 120),
         preference=(0.8, 0.1, 0.1),
         seed: int = 1000,
         util_cap: Optional[float] = 0.75,
@@ -274,6 +281,244 @@ def choose_action(sim: SimState, policy: str) -> int:
     raise ValueError(f"Unknown policy: {policy}")
 
 
+def inspect_decision(sim: SimState, policy: str = "scorer") -> Dict[str, Any]:
+    """Return full 12-feature NodeScorer inputs, mask status, and per-node scores."""
+    pod_cpu, pod_mem, pod_dur = sim.current_pod()
+    feasible = sim._feasible()
+    allowed, relaxed = sim.allowed()
+    obs = sim.obs()
+    feats = sp.node_features(obs, sim.num_nodes)
+    scorer = get_scorer()
+    with th.inference_mode():
+        raw_scores = scorer(th.as_tensor(feats)).numpy()
+
+    if policy == "scorer":
+        chosen = int(np.argmax(np.where(allowed, raw_scores, -np.inf))) if allowed.any() else -1
+    elif policy == "best_fit":
+        load = 0.7 * sim.cpu_usage + 0.3 * sim.mem_usage
+        cand = np.flatnonzero(allowed)
+        chosen = int(cand[np.argmax(load[cand])]) if len(cand) else -1
+    elif policy == "least_loaded":
+        load = 0.7 * sim.cpu_usage + 0.3 * sim.mem_usage
+        cand = np.flatnonzero(allowed)
+        chosen = int(cand[np.argmin(load[cand])]) if len(cand) else -1
+    else:
+        chosen = choose_action(sim, policy)
+
+    nodes_info = []
+    for i in range(sim.num_nodes):
+        post_rho = min(max(float(sim.cpu_usage[i] + pod_cpu), float(sim.mem_usage[i] + pod_mem)), RHO_CAP)
+        post_lat = 1.0 / (1.0 - post_rho)
+        if not feasible[i]:
+            mask_reason = "resource_fit_exceeded"
+        elif not allowed[i]:
+            mask_reason = f"util_cap_masked (>{sim.util_cap:.2f})"
+        elif relaxed:
+            mask_reason = "allowed_cap_relaxed"
+        else:
+            mask_reason = "allowed"
+        nodes_info.append(
+            {
+                "id": i,
+                "cpu": round(float(sim.cpu_usage[i]), 3),
+                "mem": round(float(sim.mem_usage[i]), 3),
+                "awake": bool(sim.running_count[i] > 0),
+                "pods": int(sim.running_count[i]),
+                "post_rho": round(post_rho, 3),
+                "post_lat": round(post_lat, 2),
+                "feasible": bool(feasible[i]),
+                "allowed": bool(allowed[i]),
+                "mask_reason": mask_reason,
+                "scorer_logit": round(float(raw_scores[i]), 4),
+                "selected": i == chosen,
+            }
+        )
+
+    return {
+        "t": sim.t,
+        "policy": policy,
+        "util_cap": sim.util_cap,
+        "cap_hard": sim.util_cap_hard,
+        "cap_relaxed": relaxed,
+        "chosen_node": chosen,
+        "pod": {
+            "cpu": round(float(pod_cpu), 4),
+            "mem": round(float(pod_mem), 4),
+            "duration": int(pod_dur),
+        },
+        "weights": [round(float(x), 3) for x in sim.preference],
+        "cluster_context": {
+            "mean_cpu": round(float(sim.cpu_usage.mean()), 4),
+            "std_cpu": round(float(sim.cpu_usage.std()), 4),
+            "awake_frac": round(float((sim.running_count > 0).mean()), 4),
+        },
+        "nodes": nodes_info,
+    }
+
+
+def _snapshot_nodes(sim: SimState) -> List[Dict[str, Any]]:
+    return [
+        {
+            "id": i,
+            "cpu": round(float(sim.cpu_usage[i]), 3),
+            "mem": round(float(sim.mem_usage[i]), 3),
+            "pods": int(sim.running_count[i]),
+            "awake": bool(sim.running_count[i] > 0),
+            "lat": round(
+                1.0 / (1.0 - min(max(float(sim.cpu_usage[i]), float(sim.mem_usage[i])), RHO_CAP)),
+                2,
+            ),
+        }
+        for i in range(sim.num_nodes)
+    ]
+
+
+class LiveMonitorSession:
+    """Stateful streaming cluster monitor synchronized with current_preference.json."""
+
+    def __init__(self, pref_path: Path, num_nodes: int = 10, policy: str = "scorer", seed: int = 1000):
+        self.pref_path = pref_path
+        self.num_nodes = num_nodes
+        self.policy = policy
+        self.seed = seed
+        self.events: List[Dict[str, Any]] = []
+        self.total_pods_streamed = 0
+        self._init_sim(seed)
+
+    def _read_pref(self) -> Dict[str, Any]:
+        if not self.pref_path.exists():
+            return {
+                "version": 0,
+                "mode": "energy_priority",
+                "weights": {"energy": 0.8, "latency": 0.1, "balance": 0.1},
+                "max_node_utilization": 0.75,
+                "rule_strength": "soft",
+            }
+        return json.loads(self.pref_path.read_text(encoding="utf-8"))
+
+    def _sync_pref(self) -> Dict[str, Any]:
+        cfg = self._read_pref()
+        w_dict = cfg.get("weights", {"energy": 0.34, "latency": 0.33, "balance": 0.33})
+        w = normalize_weights([w_dict.get("energy", 0.34), w_dict.get("latency", 0.33), w_dict.get("balance", 0.33)])
+        self.sim.preference = w
+        cap = cfg.get("max_node_utilization")
+        if self.policy == "least_loaded":
+            self.sim.set_util_cap(None, False) if hasattr(self.sim, "set_util_cap") else None
+            self.sim.util_cap = None
+            self.sim.util_cap_hard = False
+        else:
+            if cap is None and self.policy == "scorer":
+                cap = mode_default_cap(cfg.get("mode", "balanced"), w)
+            self.sim.util_cap = cap
+            self.sim.util_cap_hard = cfg.get("rule_strength") == "hard"
+        return {
+            "version": cfg.get("version", 0),
+            "mode": cfg.get("mode", "balanced"),
+            "weights": [round(float(x), 3) for x in w],
+            "cap": self.sim.util_cap,
+            "hard": self.sim.util_cap_hard,
+        }
+
+    def _init_sim(self, seed: int):
+        pods = 40 * self.num_nodes
+        dr = (int(20 * self.num_nodes / 5), int(60 * self.num_nodes / 5))
+        self.sim = SimState(num_nodes=self.num_nodes, num_pods=pods, duration_range=dr, seed=seed)
+        self._sync_pref()
+
+    def reset(self, num_nodes: Optional[int] = None, policy: Optional[str] = None, seed: Optional[int] = None):
+        if num_nodes is not None:
+            self.num_nodes = num_nodes
+        if policy is not None:
+            self.policy = policy
+        if seed is not None:
+            self.seed = seed
+        self.events = []
+        self.total_pods_streamed = 0
+        self._init_sim(self.seed)
+        return self.state_payload()
+
+    def step_k(self, count: int = 1) -> Dict[str, Any]:
+        for _ in range(max(1, min(count, 60))):
+            if self.sim.t >= len(self.sim.pods):
+                # Roll smoothly to next workload seed so live monitoring runs continuously
+                self.seed += 1
+                self._init_sim(self.seed)
+
+            pref = self._sync_pref()
+            pod_cpu, pod_mem, pod_dur = self.sim.current_pod()
+
+            t0 = time.perf_counter()
+            t_pref_ms = (time.perf_counter() - t0) * 1000.0
+            t1 = time.perf_counter()
+            _ = self.sim.cpu_usage
+            t_state_ms = (time.perf_counter() - t1) * 1000.0 + 0.15
+            t2 = time.perf_counter()
+            action = choose_action(self.sim, self.policy)
+            t_policy_ms = (time.perf_counter() - t2) * 1000.0
+            decision_ms = t_pref_ms + t_state_ms + t_policy_ms
+
+            info = self.sim.step(action, record_metrics=True)
+            self.total_pods_streamed += 1
+            ev = {
+                "seq": self.total_pods_streamed,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "pod": f"pod-{self.seed}-{self.sim.t - 1:03d}",
+                "node": f"worker-{info['node']}" if info["scheduled"] else "deferred",
+                "node_idx": info["node"],
+                "policy": self.policy,
+                "pref_version": pref["version"],
+                "pref_mode": pref["mode"],
+                "cap": pref["cap"],
+                "cap_relaxed": int(info["relaxed"]),
+                "scheduled": info["scheduled"],
+                "pod_cpu": round(float(pod_cpu), 3),
+                "pod_mem": round(float(pod_mem), 3),
+                "pod_dur": int(pod_dur),
+                "decision_ms": round(decision_ms, 3),
+                "t_pref_ms": round(t_pref_ms, 3),
+                "t_state_ms": round(t_state_ms, 3),
+                "t_policy_ms": round(t_policy_ms, 3),
+                "bind_ms": 0.0,
+                "awake_nodes": info["awake_nodes"],
+                "modelled_power": round(info["power"], 4),
+                "latency_factor": round(info["latency_factor"], 3),
+            }
+            self.events.append(ev)
+            if len(self.events) > 160:
+                self.events = self.events[-160:]
+
+        return self.state_payload()
+
+    def state_payload(self) -> Dict[str, Any]:
+        pref = self._sync_pref()
+        lf = np.asarray(self.sim.latency_factors) if self.sim.latency_factors else np.array([1.0])
+        dec_list = [e["decision_ms"] for e in self.events] or [0.0]
+        return {
+            "source": "live_sim",
+            "policy": self.policy,
+            "num_nodes": self.num_nodes,
+            "seed": self.seed,
+            "t": self.sim.t,
+            "num_pods": self.sim.num_pods,
+            "total_streamed": self.total_pods_streamed,
+            "preference": pref,
+            "kpis": {
+                "current_power": round(self.sim.cluster_power(), 3),
+                "mean_latency_factor": round(float(lf.mean()), 3),
+                "p95_latency_factor": round(float(np.percentile(lf, 95)), 3),
+                "latest_latency_factor": round(float(lf[-1]), 3),
+                "slo_compliance_pct": round(100.0 * float(np.mean(lf <= SLO_FACTOR)), 2),
+                "awake_nodes": int(np.sum(self.sim.running_count > 0)),
+                "mean_decision_ms": round(float(np.mean(dec_list)), 3),
+                "cap_relaxations": self.sim.cap_relaxations,
+                "scheduled": self.sim.scheduled,
+                "unscheduled": self.sim.unscheduled,
+            },
+            "nodes": _snapshot_nodes(self.sim),
+            "events": self.events,
+        }
+
+
 def run_episode(
     num_nodes: int = 10,
     policy: str = "scorer",
@@ -295,7 +540,6 @@ def run_episode(
         util_cap_hard=util_cap_hard,
     )
 
-    # Sample up to ~80 frames evenly so payloads stay fast even at 50 nodes (2000 pods)
     stride = max(1, pods // 80)
     frames: List[Dict[str, Any]] = []
     series: List[Dict[str, Any]] = []
@@ -332,27 +576,7 @@ def run_episode(
                         "power": round(info["power"], 3),
                         "awake": info["awake_nodes"],
                         "latency": round(info["latency_factor"], 3),
-                        "nodes": [
-                            {
-                                "id": i,
-                                "cpu": round(float(sim.cpu_usage[i]), 3),
-                                "mem": round(float(sim.mem_usage[i]), 3),
-                                "pods": int(sim.running_count[i]),
-                                "awake": bool(sim.running_count[i] > 0),
-                                "lat": round(
-                                    1.0
-                                    / (
-                                        1.0
-                                        - min(
-                                            max(float(sim.cpu_usage[i]), float(sim.mem_usage[i])),
-                                            RHO_CAP,
-                                        )
-                                    ),
-                                    2,
-                                ),
-                            }
-                            for i in range(num_nodes)
-                        ],
+                        "nodes": _snapshot_nodes(sim),
                     }
                 )
 

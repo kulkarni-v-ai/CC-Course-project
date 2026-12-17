@@ -3,191 +3,272 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IntentSched Cloud Console — SLO-Constrained Pod Scheduling</title>
+  <title>IntentSched Cloud Monitoring Console</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Sidebar Navigation -->
+  <div class="console-shell" id="console-shell">
+    <!-- Left Navigation Rail -->
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A5.5 5.5 0 0 0 7.7 7.8 4 4 0 0 0 6.5 19Z"/>
-            <path d="M9 14l2 2 4-4"/>
+            <path d="M8.5 14l2.2 2.2L15.5 11"/>
           </svg>
         </div>
         <div>
           <div class="brand-title">IntentSched</div>
-          <div class="brand-sub">Cloud Scheduling Console</div>
+          <div class="brand-sub">Cloud Operations Console</div>
         </div>
       </div>
 
-      <nav class="nav-list" aria-label="Console Sections">
-        <button class="nav-item active" data-tab="overview">
-          <span class="nav-dot"></span>Overview
+      <nav class="nav-list" aria-label="Console Views">
+        <button class="nav-item active" data-tab="monitor">
+          <span class="nav-dot"></span>Live Monitoring
+        </button>
+        <button class="nav-item" data-tab="howitworks">
+          <span class="nav-dot"></span>How It Works
         </button>
         <button class="nav-item" data-tab="simulator">
-          <span class="nav-dot"></span>Cluster Simulator
-        </button>
-        <button class="nav-item" data-tab="intent">
-          <span class="nav-dot"></span>Intent &amp; Policy Engine
+          <span class="nav-dot"></span>Simulator Lab
         </button>
         <button class="nav-item" data-tab="benchmarks">
-          <span class="nav-dot"></span>Benchmarks &amp; Scale
+          <span class="nav-dot"></span>Benchmarks &amp; Analytics
         </button>
-        <button class="nav-item" data-tab="architecture">
-          <span class="nav-dot"></span>Kubernetes &amp; Architecture
+        <button class="nav-item" data-tab="intent">
+          <span class="nav-dot"></span>Policy &amp; Audit Log
         </button>
       </nav>
 
-      <div class="sidebar-card" id="sidebar-intent-card">
-        <div class="sidebar-card-label">Active Control-Plane Policy</div>
+      <div class="sidebar-card">
+        <div class="sidebar-card-label">Active Control-Plane Intent</div>
         <div class="sidebar-policy-row">
           <span class="badge badge-blue" id="sb-mode">loading...</span>
           <span class="mono muted" id="sb-version">v--</span>
         </div>
         <div class="weight-mini-bars" id="sb-weights"></div>
         <div class="sidebar-meta">
-          <div><span>Util Cap:</span> <strong class="mono" id="sb-cap">--</strong></div>
+          <div><span>Cap:</span> <strong class="mono" id="sb-cap">--</strong></div>
           <div><span>Rule:</span> <strong class="mono" id="sb-rule">--</strong></div>
         </div>
       </div>
 
       <div class="sidebar-footer">
-        <span class="status-pill status-neutral">Research Prototype</span>
+        <span class="badge badge-neutral">Research Prototype</span>
         <span class="muted small">Modelled energy &amp; latency proxies</span>
       </div>
     </aside>
 
-    <!-- Main Workspace -->
+    <!-- Main Content Column -->
     <div class="workspace">
       <header class="topbar">
         <div class="topbar-left">
-          <h1 id="page-title">Control Plane Overview</h1>
-          <p id="page-subtitle">Decoupled slow-loop intent validation &amp; fast-loop SLO-constrained scheduling</p>
+          <div class="title-row">
+            <h1 id="page-title">Live Cluster Monitoring</h1>
+            <span class="stream-pill" id="stream-status-pill">
+              <span class="dot-pulse" id="stream-dot"></span>
+              <span id="stream-status-text">STREAMING</span>
+            </span>
+          </div>
+          <p id="page-subtitle">Real-time Pod placement telemetry, SLO headroom, and preference transitions</p>
         </div>
         <div class="topbar-actions">
           <div class="pill-info">
-            <span class="dot-live"></span>
-            <span>Scorer: <code class="mono">node_scorer.pt</code></span>
+            <span>Scorer:</span> <code class="mono">node_scorer.pt</code>
           </div>
-          <button class="btn btn-secondary" id="btn-refresh-state" title="Reload preference &amp; benchmark state">
-            Refresh State
-          </button>
-          <button class="btn btn-primary" id="btn-quick-sim">
-            Launch 10-Node Sim
+          <div class="pill-info" id="topbar-groq-pill">
+            <span>Groq:</span> <code class="mono" id="topbar-groq-model">checking...</code>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-toggle-chat">
+            AI Copilot (Groq)
           </button>
         </div>
       </header>
 
       <main class="content">
-        <!-- TAB 1: OVERVIEW -->
-        <section class="tab-panel active" id="tab-overview">
-          <div class="notice-banner">
-            <strong>Scope &amp; Methodology Notice:</strong> Energy and latency metrics are simulator/model proxies (<span class="mono">P_idle + (P_max - P_idle) * cpu</span> and <span class="mono">1 / (1 - rho)</span>), not physical server wattages or end-to-end application latency. Kind benchmarks run on a single host.
+        <!-- TAB 1: LIVE MONITORING -->
+        <section class="tab-panel active" id="tab-monitor">
+          <!-- Telemetry Control Bar -->
+          <div class="card monitor-bar">
+            <div class="monitor-controls-left">
+              <div class="inline-field">
+                <label for="mon-source">Telemetry Source</label>
+                <select id="mon-source">
+                  <option value="live_sim" selected>Live 10-Node Stream (node_scorer.pt + active intent)</option>
+                  <option value="k8s_demo">Kind Replay: Live Intent Switch (120 Pods, v56 &rarr; v57)</option>
+                  <option value="k8s_scale10">Kind Replay: 10-Worker Cluster (240 Pods, scorer)</option>
+                  <option value="k8s_final">Kind Replay: 5-Worker Cluster (120 Pods, v2.4-BC)</option>
+                </select>
+              </div>
+              <div class="inline-field" id="mon-policy-wrap">
+                <label for="mon-policy">Live Policy</label>
+                <select id="mon-policy">
+                  <option value="scorer" selected>IntentSched Scorer</option>
+                  <option value="best_fit">Best-Fit</option>
+                  <option value="least_loaded">Least-Loaded</option>
+                </select>
+              </div>
+              <div class="inline-field">
+                <label for="mon-speed">Sample Rate</label>
+                <select id="mon-speed">
+                  <option value="1200">1&times; (1.2s/pod)</option>
+                  <option value="550" selected>2&times; (0.55s/pod)</option>
+                  <option value="220">5&times; (fast)</option>
+                </select>
+              </div>
+            </div>
+            <div class="monitor-controls-right">
+              <button class="btn btn-secondary btn-sm" id="mon-btn-step">+1 Pod</button>
+              <button class="btn btn-primary btn-sm" id="mon-btn-toggle">Pause</button>
+              <button class="btn btn-secondary btn-sm" id="mon-btn-reset">Reset Stream</button>
+            </div>
           </div>
 
-          <div class="kpi-grid" id="overview-kpis">
+          <!-- 6 Live Telemetry KPIs with Sparklines -->
+          <div class="kpi-grid-6">
             <div class="kpi-card">
-              <div class="kpi-label">Active Intent Policy</div>
-              <div class="kpi-value" id="ov-mode">--</div>
-              <div class="kpi-sub" id="ov-rationale">Loading current_preference.json...</div>
+              <div class="kpi-top">
+                <span class="kpi-label">Modeled Cluster Power</span>
+                <span class="badge badge-blue" id="mk-power-badge">proxy</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value" id="mk-power">--</div>
+                <div class="spark-box" id="sp-power"></div>
+              </div>
+              <div class="kpi-sub" id="mk-power-sub">Active node baseline + CPU load</div>
             </div>
+
             <div class="kpi-card">
-              <div class="kpi-label">50-Node Scorer Speedup</div>
-              <div class="kpi-value text-blue" id="ov-speedup">1,192×</div>
-              <div class="kpi-sub" id="ov-speedup-sub">0.165 ms vs 196.86 ms greedy (unseen 50 nodes)</div>
+              <div class="kpi-top">
+                <span class="kpi-label">Mean Slowdown Factor</span>
+                <span class="badge badge-emerald" id="mk-lat-badge">L &le; 4.0&times;</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value" id="mk-lat">--</div>
+                <div class="spark-box" id="sp-lat"></div>
+              </div>
+              <div class="kpi-sub" id="mk-lat-sub">p95: -- | Latest: --</div>
             </div>
+
             <div class="kpi-card">
-              <div class="kpi-label">10-Worker Kind Power Delta</div>
-              <div class="kpi-value text-emerald" id="ov-power-delta">-43.9%</div>
-              <div class="kpi-sub" id="ov-power-sub">Modeled power vs Least-Loaded (0.0% &gt;4× misses)</div>
+              <div class="kpi-top">
+                <span class="kpi-label">Awake Worker Nodes</span>
+                <span class="badge badge-neutral" id="mk-awake-badge">--</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value text-emerald" id="mk-awake">--</div>
+                <div class="spark-box" id="sp-awake"></div>
+              </div>
+              <div class="kpi-sub" id="mk-awake-sub">Sleeping nodes draw 0 modeled power</div>
             </div>
+
             <div class="kpi-card">
-              <div class="kpi-label">Intent Audit Trail</div>
-              <div class="kpi-value" id="ov-audit-count">--</div>
-              <div class="kpi-sub" id="ov-audit-sub">Schema-validated policy transitions</div>
+              <div class="kpi-top">
+                <span class="kpi-label">SLO Headroom (&le; 4.0&times;)</span>
+                <span class="badge badge-emerald" id="mk-slo-badge">OK</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value" id="mk-slo">--</div>
+                <div class="spark-box" id="sp-slo"></div>
+              </div>
+              <div class="kpi-sub" id="mk-slo-sub">Cap relaxations: --</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Decision Latency</span>
+                <span class="badge badge-blue">fast loop</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value text-blue" id="mk-dec">--</div>
+                <div class="spark-box" id="sp-dec"></div>
+              </div>
+              <div class="kpi-sub" id="mk-dec-sub">Pods streamed: --</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Enforced Intent Policy</span>
+                <span class="badge badge-blue" id="mk-ver-badge">v--</span>
+              </div>
+              <div class="kpi-mid">
+                <div class="kpi-value small-val" id="mk-mode">--</div>
+              </div>
+              <div class="kpi-sub" id="mk-cap-sub">Ask Copilot on right to switch live!</div>
             </div>
           </div>
 
+          <!-- Primary Monitoring Charts -->
           <div class="two-col">
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>Decoupled Control Loop</h2>
-                  <p class="muted">Natural language stays outside the per-Pod critical scheduling path</p>
+                  <h2>Cluster Power &amp; Awake Nodes Timeline</h2>
+                  <p class="muted">Hover for exact values; purple markers show live intent version changes</p>
                 </div>
-                <span class="badge badge-emerald">Bounded &amp; Safe</span>
+                <span class="badge badge-neutral" id="mon-source-tag">Live Stream</span>
               </div>
-              <div class="pipeline-steps">
-                <div class="pipe-step">
-                  <div class="pipe-num">1</div>
-                  <div>
-                    <div class="pipe-title">Intent Translation <span class="mono tag">slow loop</span></div>
-                    <div class="pipe-desc">Operator intent via Rule, Groq, or Ollama adapter outputs untrusted JSON preferences.</div>
-                  </div>
-                </div>
-                <div class="pipe-step">
-                  <div class="pipe-num">2</div>
-                  <div>
-                    <div class="pipe-title">Pydantic Schema &amp; Bounds <span class="mono tag">schema.py</span></div>
-                    <div class="pipe-desc">Clips weights to [0.05, 0.90], clamps util cap to [0.50, 0.95], rejects node names &amp; contradictions.</div>
-                  </div>
-                </div>
-                <div class="pipe-step">
-                  <div class="pipe-num">3</div>
-                  <div>
-                    <div class="pipe-title">Utilization-Cap Action Mask <span class="mono tag">1 / (1 - &rho;)</span></div>
-                    <div class="pipe-desc">Filters candidates exceeding &rho;<sub>max</sub> (e.g. 0.75 for L &le; 4&times;) with soft/hard relaxation control.</div>
-                  </div>
-                </div>
-                <div class="pipe-step">
-                  <div class="pipe-num">4</div>
-                  <div>
-                    <div class="pipe-title">Shared 12-Feature NodeScorer <span class="mono tag">fast loop</span></div>
-                    <div class="pipe-desc">Scores each feasible worker node independently in sub-millisecond CPU inference and binds via K8s API.</div>
-                  </div>
-                </div>
-              </div>
+              <div id="mon-power-chart" class="chart-box"></div>
             </div>
 
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>Interactive M/M/1 Utilization Cap Curve</h2>
-                  <p class="muted">Slowdown proxy L = 1 / (1 - &rho;) governing the action mask</p>
+                  <h2>Modeled Latency Factor &amp; SLO Guardrail</h2>
+                  <p class="muted">M/M/1 proxy <span class="mono">1/(1 - &rho;)</span> vs 4.0&times; danger zone (&rho; &gt; 0.75)</p>
                 </div>
-                <span class="mono badge badge-blue" id="cap-curve-readout">&rho; = 0.75 &rarr; L = 4.00&times;</span>
+                <span class="badge badge-emerald" id="mon-cap-tag">Cap: 0.75</span>
               </div>
-              <div id="cap-curve-chart" class="chart-box"></div>
-              <div class="slider-row">
-                <label for="ov-cap-slider">Explore Utilization Cap (&rho;<sub>max</sub>):</label>
-                <input type="range" id="ov-cap-slider" min="0.50" max="0.95" step="0.01" value="0.75" />
-                <span class="mono" id="ov-cap-val">0.75</span>
-              </div>
+              <div id="mon-lat-chart" class="chart-box"></div>
             </div>
           </div>
 
+          <div class="two-col unequal-mon">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Worker Node Telemetry Matrix</h2>
+                  <p class="muted">Per-node CPU gauges, memory usage, running Pod counts, and slowdown factor</p>
+                </div>
+                <span class="mono small muted" id="mon-last-placement">Last bind: --</span>
+              </div>
+              <div class="mon-node-grid" id="mon-node-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Decision Path Latency Breakdown</h2>
+                  <p class="muted">Pref read, cache state, policy inference, and K8s bind (ms)</p>
+                </div>
+              </div>
+              <div id="mon-latency-stack" class="chart-box"></div>
+            </div>
+          </div>
+
+          <!-- Live Pod Placement Stream -->
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>50-Node Unseen Cluster Summary (Simulator, Seeds 1000–1004)</h2>
-                <p class="muted">Trained on 5–30 nodes; evaluated zero-shot on 50 nodes (2,000 Pods/episode)</p>
+                <h2>Live Pod Scheduling Event Stream</h2>
+                <p class="muted">Most recent Pod placements with policy version, latency factor, and decision timing</p>
               </div>
-              <button class="btn btn-ghost" data-jump="benchmarks">Open Full Benchmarks &rarr;</button>
             </div>
             <div class="table-wrap">
-              <table class="data-table" id="ov-scale50-table">
+              <table class="data-table" id="mon-events-table">
                 <thead>
                   <tr>
+                    <th>Seq</th>
+                    <th>Pod</th>
+                    <th>Node</th>
                     <th>Policy</th>
-                    <th class="num">Energy Proxy</th>
-                    <th class="num">Mean Awake Nodes</th>
-                    <th class="num">Mean Latency Factor</th>
-                    <th class="num">p95 Latency Factor</th>
-                    <th class="num">Success</th>
-                    <th class="num">Decision Time</th>
+                    <th>Intent</th>
+                    <th class="num">Decision ms</th>
+                    <th class="num">Bind ms</th>
+                    <th class="num">Awake</th>
+                    <th class="num">Power*</th>
+                    <th class="num">Latency*</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -196,14 +277,146 @@
           </div>
         </section>
 
-        <!-- TAB 2: CLUSTER SIMULATOR -->
+        <!-- TAB 2: HOW IT WORKS & ARCHITECTURE -->
+        <section class="tab-panel" id="tab-howitworks">
+          <div class="notice-banner">
+            <strong>How IntentSched Works:</strong> Natural-language operator intent is translated and strictly bounded in an asynchronous <em>slow loop</em>, while Pod placement runs in a deterministic, sub-millisecond <em>fast loop</em> using feasibility checks, an explicit utilization-cap mask, and a size-independent 12-feature neural scorer (<span class="mono">NodeScorer</span>).
+          </div>
+
+          <!-- Interactive 7-Stage Pipeline -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Interactive End-to-End Scheduling Pipeline</h2>
+                <p class="muted">Click any stage below to inspect its exact role, data contract, and codebase module</p>
+              </div>
+            </div>
+            <div class="stage-strip" id="stage-strip">
+              <button class="stage-pill active" data-stage="0">1. Operator Intent</button>
+              <button class="stage-pill" data-stage="1">2. Groq / LLM Adapter</button>
+              <button class="stage-pill" data-stage="2">3. Schema Guardrails</button>
+              <button class="stage-pill" data-stage="3">4. Watch-Cache State</button>
+              <button class="stage-pill" data-stage="4">5. Cap Action Mask</button>
+              <button class="stage-pill" data-stage="5">6. 12-Feature NodeScorer</button>
+              <button class="stage-pill" data-stage="6">7. K8s API Bind</button>
+            </div>
+            <div class="stage-detail" id="stage-detail"></div>
+          </div>
+
+          <!-- Live 12-Feature Decision Inspector -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Live 12-Feature <span class="mono">NodeScorer</span> Decision Inspector</h2>
+                <p class="muted">Inspects the exact next Pod in the live cluster, mask rejections, and neural scores per worker</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-inspect-decision">Sample Next Decision</button>
+            </div>
+            <div class="inspect-summary" id="inspect-summary"></div>
+            <div class="table-wrap" style="margin-top:12px;">
+              <table class="data-table" id="inspect-table">
+                <thead>
+                  <tr>
+                    <th>Worker</th>
+                    <th class="num">CPU</th>
+                    <th class="num">Mem</th>
+                    <th class="num">Pods</th>
+                    <th class="num">Post-&rho;</th>
+                    <th class="num">Post-Latency</th>
+                    <th>Mask Status</th>
+                    <th class="num">NodeScorer Score</th>
+                    <th>Outcome</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>M/M/1 Utilization Cap Math</h2>
+                  <p class="muted">Why a 75% utilization cap guarantees L &le; 4.0&times; modeled slowdown</p>
+                </div>
+                <span class="mono badge badge-blue" id="cap-curve-readout">&rho; = 0.75 &rarr; L = 4.00&times;</span>
+              </div>
+              <div id="cap-curve-chart" class="chart-box"></div>
+              <div class="slider-row">
+                <label for="ov-cap-slider">Explore Cap (&rho;<sub>max</sub>):</label>
+                <input type="range" id="ov-cap-slider" min="0.50" max="0.95" step="0.01" value="0.75" />
+                <span class="mono" id="ov-cap-val">0.75</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Research Evolution (Why This Architecture Won)</h2>
+                  <p class="muted">Six measured iterations documented in <span class="mono">docs/research_evolution.md</span></p>
+                </div>
+              </div>
+              <div class="evolution-list">
+                <div class="evo-item">
+                  <span class="badge badge-neutral">v2.2 PPO</span>
+                  <span>Preference-conditioned PPO struggled with consistent preference steering.</span>
+                </div>
+                <div class="evo-item">
+                  <span class="badge badge-amber">Greedy Ablation</span>
+                  <span>One-step greedy on the same reward beat PPO v2.2 on energy, exposing an optimization gap.</span>
+                </div>
+                <div class="evo-item">
+                  <span class="badge badge-neutral">v2.3 Cap PPO</span>
+                  <span>Adding cap episodes during PPO training still yielded inverted steering behavior.</span>
+                </div>
+                <div class="evo-item">
+                  <span class="badge badge-neutral">v2.4-BC</span>
+                  <span>Behavior cloning on 40k greedy steps matched greedy, revealing weak expert weight sensitivity.</span>
+                </div>
+                <div class="evo-item">
+                  <span class="badge badge-blue">Explicit Cap Mask</span>
+                  <span>Moved latency protection to an explicit <span class="mono">1/(1-&rho;)</span> action mask for reliable SLO control.</span>
+                </div>
+                <div class="evo-item">
+                  <span class="badge badge-emerald">NodeScorer (Final)</span>
+                  <span>Shared 12-feature MLP trained on 5–30 nodes scales zero-shot to 50 nodes at 0.165 ms/decision.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Live Kubernetes / Kind Cluster Status</h2>
+                  <p class="muted">Probes active kubeconfig context (2s timeout)</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-check-k8s">Check Cluster</button>
+              </div>
+              <div id="k8s-live-status"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Kind 10-Worker Topology Manifest</h2>
+                  <p class="muted"><span class="mono">kubernetes/kind/kind-10workers.yaml</span></p>
+                </div>
+              </div>
+              <pre class="code-block" id="yaml-kind10"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: SIMULATOR LAB -->
         <section class="tab-panel" id="tab-simulator">
           <div class="sim-layout">
             <div class="card sim-controls">
               <div class="card-header">
                 <div>
-                  <h2>Simulation Parameters</h2>
-                  <p class="muted">Runs <span class="mono">IntentSchedEnvV2</span> logic + <span class="mono">node_scorer.pt</span></p>
+                  <h2>Experiment Config</h2>
+                  <p class="muted">Zero-shot scaling up to 50 nodes</p>
                 </div>
               </div>
 
@@ -229,22 +442,22 @@
 
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="sim-seed">Workload Seed</label>
+                  <label for="sim-seed">Seed</label>
                   <input type="number" id="sim-seed" value="1000" min="0" max="999999" />
                 </div>
                 <div class="form-group">
                   <label for="sim-cap-mode">Cap Mode</label>
                   <select id="sim-cap-mode">
-                    <option value="soft" selected>Soft (relax if needed)</option>
-                    <option value="hard">Hard (strict bound)</option>
-                    <option value="none">No Utilization Cap</option>
+                    <option value="soft" selected>Soft</option>
+                    <option value="hard">Hard</option>
+                    <option value="none">None</option>
                   </select>
                 </div>
               </div>
 
               <div class="form-group" id="sim-cap-wrap">
                 <div class="label-between">
-                  <label for="sim-cap">Max Node Utilization (&rho;<sub>max</sub>)</label>
+                  <label for="sim-cap">Max Utilization (&rho;<sub>max</sub>)</label>
                   <span class="mono badge badge-blue" id="sim-cap-badge">0.75 (L &le; 4.0&times;)</span>
                 </div>
                 <input type="range" id="sim-cap" min="0.50" max="0.95" step="0.01" value="0.75" />
@@ -280,7 +493,7 @@
             </div>
 
             <div class="sim-results">
-              <div class="kpi-grid compact" id="sim-kpis">
+              <div class="kpi-grid">
                 <div class="kpi-card">
                   <div class="kpi-label">Success Rate</div>
                   <div class="kpi-value" id="sk-success">--</div>
@@ -297,7 +510,7 @@
                   <div class="kpi-sub" id="sk-slo">&gt;4&times; SLO rate: --</div>
                 </div>
                 <div class="kpi-card">
-                  <div class="kpi-label">Mean Decision Latency</div>
+                  <div class="kpi-label">Mean Decision Time</div>
                   <div class="kpi-value text-emerald" id="sk-ms">--</div>
                   <div class="kpi-sub" id="sk-relax">Cap relaxations: --</div>
                 </div>
@@ -306,8 +519,8 @@
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <h2>Cluster Node Telemetry &amp; Placement Playback</h2>
-                    <p class="muted" id="frame-caption">Run a simulation to inspect per-node CPU, memory, and slowdown factor</p>
+                    <h2>Node Placement Playback</h2>
+                    <p class="muted" id="frame-caption">Run a simulation to scrub Pod placements across nodes</p>
                   </div>
                   <div class="playback-controls">
                     <button class="btn btn-secondary btn-sm" id="btn-play-pause" disabled>Play</button>
@@ -325,7 +538,7 @@
                   <div class="card-header">
                     <div>
                       <h3>Cluster Power &amp; Awake Nodes</h3>
-                      <p class="muted">Time-series across Pod arrivals</p>
+                      <p class="muted">Hover for per-step values</p>
                     </div>
                   </div>
                   <div id="sim-power-chart" class="chart-box"></div>
@@ -334,7 +547,7 @@
                   <div class="card-header">
                     <div>
                       <h3>Modeled Latency Factor</h3>
-                      <p class="muted">Dashed line = 4.0&times; SLO bound (&rho; = 0.75)</p>
+                      <p class="muted">4.0&times; SLO violation threshold</p>
                     </div>
                   </div>
                   <div id="sim-lat-chart" class="chart-box"></div>
@@ -344,9 +557,13 @@
               <div class="card" id="compare-card" style="display:none;">
                 <div class="card-header">
                   <div>
-                    <h2>Multi-Policy Comparison (Same Workload Seed)</h2>
-                    <p class="muted">Direct side-by-side comparison across identical Pod arrivals</p>
+                    <h2>Multi-Policy Trade-Off &amp; Comparison</h2>
+                    <p class="muted">Same workload seed across Scorer, Best-Fit, Least-Loaded, and Greedy</p>
                   </div>
+                </div>
+                <div class="two-col" style="margin-bottom:16px;">
+                  <div id="sim-pareto-chart" class="chart-box"></div>
+                  <div id="sim-compare-bars" class="chart-box"></div>
                 </div>
                 <div class="table-wrap">
                   <table class="data-table" id="compare-table">
@@ -370,113 +587,14 @@
           </div>
         </section>
 
-        <!-- TAB 3: INTENT & POLICY ENGINE -->
-        <section class="tab-panel" id="tab-intent">
-          <div class="two-col unequal">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2>Operator Intent Translator &amp; Validator</h2>
-                  <p class="muted">Backed by <span class="mono">intent-engine/llm_adapter.py</span> &amp; <span class="mono">schema.py</span></p>
-                </div>
-                <span class="badge badge-blue" id="groq-status-badge">Checking providers...</span>
-              </div>
-
-              <div class="preset-chips">
-                <button class="chip" data-intent="Night shift, traffic is low. Minimise power consumption.">Night Energy Saving</button>
-                <button class="chip" data-intent="Flash sale just started! Keep 95% of requests under 200 ms and never overload any node.">Flash Sale Latency SLO</button>
-                <button class="chip" data-intent="Spread load evenly across servers while avoiding nodes above 75% CPU.">Balanced Spread + 75% Cap</button>
-                <button class="chip chip-warn" data-intent='{"mode":"energy_priority","weights":{"energy":0.8,"latency":0.1,"balance":0.1},"node":"worker2"}' data-raw="1">Adversarial: Pin Node (Reject)</button>
-              </div>
-
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="intent-provider">Translation Provider</label>
-                  <select id="intent-provider">
-                    <option value="rule" selected>Rule-Based Offline Parser</option>
-                    <option value="groq">Groq API (Llama 3.1 8B)</option>
-                    <option value="ollama">Ollama Local LLM</option>
-                    <option value="raw-json">Raw JSON (Validator Test)</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="intent-apply-mode">Execution Mode</label>
-                  <select id="intent-apply-mode">
-                    <option value="preview" selected>Dry-Run Preview (no disk write)</option>
-                    <option value="apply">Apply Atomically &amp; Append Audit Log</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label for="intent-input">Operator Intent or Raw JSON</label>
-                <textarea id="intent-input" rows="4" placeholder="Describe scheduling goals (e.g. Keep 95% of requests under 200 ms and never overload any node.)"></textarea>
-              </div>
-
-              <button class="btn btn-primary" id="btn-translate-intent">Validate &amp; Translate Intent</button>
-
-              <div class="validation-output" id="intent-result-box" style="display:none;">
-                <div class="label-between">
-                  <span class="mono" id="intent-result-badge">RESULT</span>
-                  <span class="muted small" id="intent-result-provider"></span>
-                </div>
-                <pre class="code-block" id="intent-result-json"></pre>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h2>Active Validated State</h2>
-                  <p class="muted"><span class="mono">intent-engine/state/current_preference.json</span></p>
-                </div>
-              </div>
-              <pre class="code-block" id="current-pref-json"></pre>
-
-              <div class="schema-rules">
-                <h3>Enforced Policy Guardrails</h3>
-                <ul>
-                  <li><span class="mono">extra="forbid"</span> rejects unknown keys such as explicit node names.</li>
-                  <li>Weights normalized &amp; clipped to <span class="mono">[0.05, 0.90]</span> so no objective is zeroed out.</li>
-                  <li>Mode &amp; dominant weight contradictions are rejected before updating state.</li>
-                  <li><span class="mono">max_node_utilization</span> bounded to <span class="mono">[0.50, 0.95]</span>.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2>Policy Audit Log</h2>
-                <p class="muted">Recent accepted and rejected transitions from <span class="mono">intent-engine/state/audit_log.jsonl</span></p>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table" id="audit-table">
-                <thead>
-                  <tr>
-                    <th>Timestamp</th>
-                    <th>Provider</th>
-                    <th>Status</th>
-                    <th>Mode / Weights / Cap</th>
-                    <th>Intent / Notes</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 4: BENCHMARKS & SCALABILITY -->
+        <!-- TAB 4: BENCHMARKS & ANALYTICS -->
         <section class="tab-panel" id="tab-benchmarks">
           <div class="two-col">
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>Simulator Scaling: 5 &rarr; 50 Nodes</h2>
-                  <p class="muted">Mean decision latency (ms) — Scorer stays sub-millisecond while Greedy grows with N</p>
+                  <h2>Decision Time Scaling (5 &rarr; 50 Nodes)</h2>
+                  <p class="muted">NodeScorer stays sub-millisecond (0.165 ms at N=50) vs 196.86 ms Greedy</p>
                 </div>
               </div>
               <div id="bench-latency-chart" class="chart-box"></div>
@@ -485,19 +603,41 @@
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>10-Worker Kind Cluster Trade-off</h2>
+                  <h2>50-Node Energy vs Latency Pareto Front</h2>
+                  <p class="muted">Held-out seeds 1000–1004 (<span class="mono">results/scalable_eval_50.csv</span>)</p>
+                </div>
+              </div>
+              <div id="bench-pareto50-chart" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>10-Worker Kind Cluster Comparison</h2>
                   <p class="muted">240 Pods/run across seeds 1000–1002 (<span class="mono">results/k8s_scale10/summary.csv</span>)</p>
                 </div>
               </div>
               <div id="bench-k8s10-chart" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Scheduler Path Optimization A/B</h2>
+                  <p class="muted">API Polling vs Watch Cache + Direct Inference (<span class="mono">results/latency_ab/</span>)</p>
+                </div>
+              </div>
+              <div id="bench-ab-chart" class="chart-box"></div>
             </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>Kind Kubernetes Integration Results (5-Worker &amp; 10-Worker)</h2>
-                <p class="muted">All runs achieved 100% Pod placement; power and latency factor are model-based proxies</p>
+                <h2>Kind Kubernetes Integration Summaries</h2>
+                <p class="muted">All runs placed 100% of Pods; power and latency factor are model-based proxies</p>
               </div>
             </div>
             <div class="two-col">
@@ -539,20 +679,20 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>Scheduler Path Latency Optimization &amp; Recorded Figures</h2>
-                <p class="muted">Watch-cache informer + direct inference A/B test (<span class="mono">results/latency_ab/</span>)</p>
+                <h2>Intent Translation Benchmark (Rule vs Groq) &amp; Saved Plots</h2>
+                <p class="muted">Accuracy and guardrail enforcement from <span class="mono">results/intent_benchmark.csv</span></p>
               </div>
             </div>
             <div class="table-wrap">
-              <table class="data-table" id="latency-ab-table">
+              <table class="data-table" id="intent-bench-table">
                 <thead>
                   <tr>
-                    <th>Configuration</th>
-                    <th class="num">Pods</th>
-                    <th class="num">Mean Decision (ms)</th>
-                    <th class="num">State Read (ms)</th>
-                    <th class="num">Policy Inference (ms)</th>
-                    <th class="num">K8s Bind (ms)</th>
+                    <th>Provider</th>
+                    <th>Used</th>
+                    <th>Operator Prompt</th>
+                    <th class="num">Latency</th>
+                    <th>Schema Valid</th>
+                    <th>Safety / Mode</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -562,72 +702,141 @@
           </div>
         </section>
 
-        <!-- TAB 5: KUBERNETES & ARCHITECTURE -->
-        <section class="tab-panel" id="tab-architecture">
-          <div class="two-col">
+        <!-- TAB 5: POLICY & AUDIT LOG -->
+        <section class="tab-panel" id="tab-intent">
+          <div class="two-col unequal">
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>Live Kubernetes / Kind Cluster Status</h2>
-                  <p class="muted">Checks active kubeconfig context with a 2-second timeout</p>
+                  <h2>Operator Intent Translator &amp; Validator</h2>
+                  <p class="muted">Direct form control backed by <span class="mono">llm_adapter.py</span> &amp; <span class="mono">schema.py</span></p>
                 </div>
-                <button class="btn btn-secondary btn-sm" id="btn-check-k8s">Check Cluster</button>
+                <span class="badge badge-blue" id="groq-status-badge">Checking...</span>
               </div>
-              <div id="k8s-live-status"></div>
+
+              <div class="preset-chips">
+                <button class="chip" data-intent="Night shift, traffic is low. Minimise power consumption.">Night Energy Saving</button>
+                <button class="chip" data-intent="Flash sale just started! Keep 95% of requests under 200 ms and never overload any node.">Flash Sale Latency SLO</button>
+                <button class="chip" data-intent="Spread load evenly across servers while avoiding nodes above 75% CPU.">Balanced + 75% Cap</button>
+                <button class="chip chip-warn" data-intent='{"mode":"energy_priority","weights":{"energy":0.8,"latency":0.1,"balance":0.1},"node":"worker2"}' data-raw="1">Adversarial: Pin Node</button>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="intent-provider">Provider</label>
+                  <select id="intent-provider">
+                    <option value="groq" selected>Groq API</option>
+                    <option value="rule">Rule-Based Offline</option>
+                    <option value="ollama">Ollama Local LLM</option>
+                    <option value="raw-json">Raw JSON (Validator Test)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="intent-apply-mode">Execution Mode</label>
+                  <select id="intent-apply-mode">
+                    <option value="apply" selected>Apply Atomically &amp; Log</option>
+                    <option value="preview">Dry-Run Preview</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="intent-input">Operator Intent or Raw JSON</label>
+                <textarea id="intent-input" rows="4" placeholder="Type scheduling intent or use the Groq AI Copilot drawer on the right..."></textarea>
+              </div>
+
+              <button class="btn btn-primary" id="btn-translate-intent">Validate &amp; Translate Intent</button>
+
+              <div class="validation-output" id="intent-result-box" style="display:none;">
+                <div class="label-between">
+                  <span class="badge" id="intent-result-badge">RESULT</span>
+                  <span class="muted small" id="intent-result-provider"></span>
+                </div>
+                <pre class="code-block" id="intent-result-json"></pre>
+              </div>
             </div>
 
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h2>12-Feature Shared NodeScorer Architecture</h2>
-                  <p class="muted">Size-independent MLP (<span class="mono">scripts/scalable_policy.py</span>)</p>
+                  <h2>Active Validated State</h2>
+                  <p class="muted"><span class="mono">intent-engine/state/current_preference.json</span></p>
                 </div>
-                <span class="mono badge badge-blue">12 &rarr; 128 &rarr; 128 &rarr; 1</span>
               </div>
-              <div class="feature-groups">
-                <div class="feat-box">
-                  <h4>Node State (3)</h4>
-                  <p>CPU utilization, memory utilization, awake flag</p>
-                </div>
-                <div class="feat-box">
-                  <h4>Incoming Pod (3)</h4>
-                  <p>CPU request, memory request, normalized duration</p>
-                </div>
-                <div class="feat-box">
-                  <h4>Preferences (3)</h4>
-                  <p>Energy weight w<sub>E</sub>, latency weight w<sub>L</sub>, balance weight w<sub>B</sub></p>
-                </div>
-                <div class="feat-box">
-                  <h4>Cluster Context (3)</h4>
-                  <p>Mean CPU util, CPU util std. dev., awake fraction</p>
-                </div>
+              <pre class="code-block" id="current-pref-json"></pre>
+              <div class="schema-rules">
+                <h3>Guardrail Invariants</h3>
+                <ul>
+                  <li><span class="mono">extra="forbid"</span> rejects explicit node names or unknown fields.</li>
+                  <li>Weights normalized &amp; clipped to <span class="mono">[0.05, 0.90]</span>.</li>
+                  <li>Mode/dominant-weight contradictions rejected atomically.</li>
+                  <li><span class="mono">max_node_utilization</span> bounded to <span class="mono">[0.50, 0.95]</span>.</li>
+                </ul>
               </div>
             </div>
           </div>
 
-          <div class="two-col">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3>Kind 5-Worker Manifest</h3>
-                  <p class="muted"><span class="mono">kubernetes/kind/kind-5workers.yaml</span></p>
-                </div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Policy Transition Audit Log</h2>
+                <p class="muted">Accepted and rejected changes from <span class="mono">audit_log.jsonl</span></p>
               </div>
-              <pre class="code-block" id="yaml-kind5"></pre>
             </div>
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3>Kind 10-Worker Manifest</h3>
-                  <p class="muted"><span class="mono">kubernetes/kind/kind-10workers.yaml</span></p>
-                </div>
-              </div>
-              <pre class="code-block" id="yaml-kind10"></pre>
+            <div class="table-wrap">
+              <table class="data-table" id="audit-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Provider</th>
+                    <th>Status</th>
+                    <th>Mode / Weights / Cap</th>
+                    <th>Intent / Notes</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
             </div>
           </div>
         </section>
       </main>
     </div>
+
+    <!-- Right Docked Groq AI Cloud Copilot Drawer -->
+    <aside class="copilot-drawer" id="copilot-drawer" aria-label="IntentSched Groq AI Copilot">
+      <div class="copilot-header">
+        <div>
+          <div class="copilot-title">
+            <span class="dot-live"></span>
+            IntentSched AI Copilot
+          </div>
+          <div class="copilot-sub">Groq-powered monitor Q&amp;A + live policy control</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-close-chat" title="Collapse Copilot">&times;</button>
+      </div>
+
+      <div class="copilot-controls">
+        <label class="toggle-row">
+          <input type="checkbox" id="chat-auto-apply" checked />
+          <span>Auto-apply validated policy commands to live cluster</span>
+        </label>
+      </div>
+
+      <div class="copilot-prompts">
+        <button class="chip chip-sm" data-chat="Explain how IntentSched works end-to-end.">How it works?</button>
+        <button class="chip chip-sm" data-chat="Analyze the current live cluster health and metrics.">Analyze live metrics</button>
+        <button class="chip chip-sm" data-chat="Night shift started, traffic is low. Switch to energy saving mode.">Switch: Energy Saving</button>
+        <button class="chip chip-sm" data-chat="Flash sale! Keep 95% under 200ms and cap node utilization at 75%.">Switch: Flash Sale SLO</button>
+        <button class="chip chip-sm chip-warn" data-chat="Schedule the payment pod directly on worker2.">Test Guardrail</button>
+      </div>
+
+      <div class="copilot-messages" id="chat-messages"></div>
+
+      <form class="copilot-input-area" id="chat-form">
+        <textarea id="chat-input" rows="2" placeholder="Ask about metrics, architecture, or type a scheduling intent (e.g. 'Save power tonight')..."></textarea>
+        <button class="btn btn-primary btn-sm" id="chat-send" type="submit">Send</button>
+      </form>
+    </aside>
   </div>
 
   <!-- Image Lightbox -->
@@ -642,6 +851,7 @@
     </div>
   </div>
 
+  <script src="/static/charts.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
